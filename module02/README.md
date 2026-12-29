@@ -28,11 +28,11 @@ NYC Green Taxi trip records, 2023.
 | Validation | February |
 | Testing    | March    |
 
-Features include pickup–dropoff location combinations and trip distance.
+Historical replay uses a pickup–dropoff pair and final metered distance. The [pickup-time comparison](../docs/experiments/pickup-time-feature-comparison.md) measures how much error changes with only the pickup zone, weekday and hour.
 
 Target: trip duration in minutes.
 
-## Results
+## Original results before the `green-v1` filters
 
 | Metric                    |             Value |
 | ------------------------- | ----------------: |
@@ -67,12 +67,19 @@ for month in 01 02 03; do
   file="green_tripdata_2023-${month}.parquet"
   curl -fL --retry 3 -o "module02/data/$file" "https://d37ci6vzurychx.cloudfront.net/trip-data/$file"
 done
+```
+
+Run `make compare-features` now for the standalone experiment. It writes the audit, hashes and scores to `module02/output/feature-comparison.json` and leaves previous models and matrices untouched.
+
+For a **new training run**, the command below replaces the matrices and fitted encoder in `module02/output/` and writes `data_audit.json`. Keep the original files separately if you need to reproduce an older model. The current filters produced 5,044 features locally. The original encoder produced 5,702.
+
+```bash
 python module02/preprocess_data.py \
   --raw_data_path module02/data \
   --dest_path module02/output
 ```
 
-Start MLflow from the repository root in a second terminal.
+Start MLflow from the repository root in a second terminal. For an isolated experiment use a fresh tracking database. The selection scripts currently rank all trials in the experiment, so older trials may have used different filters.
 
 ```bash
 source .venvs/green/bin/activate
@@ -93,7 +100,7 @@ python module02/select_model.py
 python module02/register_model.py
 ```
 
-Use the version assigned by your registry. The example assumes the first registration in an empty registry. The original run used version 2. Verification checks the original test RMSE of 5.5674 minutes.
+Use the version assigned by your registry. The example assumes the first registration in an empty registry. Verification checks the March RMSE against `test_rmse` logged by that Module 2 run. Use its matching test matrix. The Prefect flow only evaluates February.
 
 ```bash
 export TAXI_MODEL_VERSION=1

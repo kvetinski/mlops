@@ -54,7 +54,9 @@ A **normal run logs a new experiment and model artifact, but does not register a
 
 Feature engineering creates a pickup/dropoff category and includes trip distance. The selected Random Forest uses 11 trees, depth 19, `min_samples_leaf=2`, `min_samples_split=2`, and `random_state=42`.
 
-Module 2 reference results: **5.3354 min validation RMSE** and **5.5674 min test RMSE**. The orchestrated pipeline is expected to produce a similar February validation result with the same inputs and dependency versions; do not represent it as a newly verified result until the flow has run successfully.
+With the [green-v1 replay rules](../docs/experiments/pickup-time-feature-comparison.md), the local Prefect run scored **4.8783 minutes RMSE** on 60,782 February rides. The original Module 2 validation score of 5.3354 minutes used a different population.
+
+Each output directory includes `data_audit.json`. The flow verifies the preprocessing code, runtime and raw data against the audit before training. It stores the audit inside the MLflow lineage manifest. The fingerprint includes the shared source and runtime digests, including the hash of `uv.lock`. Generated outputs have their own hashes and do not affect registration deduplication.
 
 ## Layout
 
@@ -143,4 +145,4 @@ python module03/failure_lab.py --case permanent  # no retry -> failed (expected)
 python module03/failure_lab.py --case rejected   # completed, registration skipped
 ```
 
-The live integration test is read-only: it checks existing MLflow/Prefect records and never starts training or registers a new version. It expects at least one run from the **Step 3.7** pipeline with lineage schema 2.
+The live integration test reads the latest pipeline run without starting training or registering a version. It supports historical schema 2 manifests and checks audit counts and digests for schema 3.

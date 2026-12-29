@@ -16,6 +16,7 @@ import pytest
 pytestmark = pytest.mark.integration
 
 BASE_URL = os.environ.get("TAXI_API_URL", "http://127.0.0.1:8001").rstrip("/")
+EXPECTED_MINUTES = float(os.environ.get("TAXI_EXPECTED_MINUTES", "18.61"))
 TIMEOUT_SECONDS = 10
 VALID_TRIP = {
     "PULocationID": 161,
@@ -57,7 +58,7 @@ def test_known_prediction_regression():
     predicted = result["duration_minutes"]
     assert isinstance(predicted, (float, int))
     assert math.isfinite(predicted)
-    assert predicted == pytest.approx(18.61, abs=0.05)
+    assert predicted == pytest.approx(EXPECTED_MINUTES, abs=0.05)
 
 
 def test_prediction_is_deterministic():
@@ -73,6 +74,7 @@ def test_prediction_is_deterministic():
     [
         {"trip_distance": 0},
         {"trip_distance": -1},
+        {"trip_distance": 101},
         {"PULocationID": 0},
         {"DOLocationID": -1},
         {"trip_distance": "not-a-number"},

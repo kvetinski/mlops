@@ -29,26 +29,20 @@ def main():
             dst_path=tmp,
         )
 
-        shutil.copytree(
-            downloaded,
-            MODEL_DIR,
-            dirs_exist_ok=True,
-        )
+        # Check the candidate before replacing an existing working package.
+        model = mlflow.sklearn.load_model(downloaded)
+        with DV_SOURCE.open("rb") as f:
+            dv = pickle.load(f)
+        actual = len(dv.get_feature_names_out())
+        expected = model.n_features_in_
+        if actual != expected:
+            raise RuntimeError(
+                f"Feature mismatch: {actual} != {expected}. "
+                "Select the model and dv.pkl from the same training run."
+            )
 
-    # Package the fitted feature encoder.
-    shutil.copy2(DV_SOURCE, DV_TARGET)
-
-    # Verify that both artifacts are compatible.
-    model = mlflow.sklearn.load_model(str(MODEL_DIR))
-
-    with DV_TARGET.open("rb") as f:
-        dv = pickle.load(f)
-
-    actual = len(dv.get_feature_names_out())
-    expected = model.n_features_in_
-
-    if actual != expected:
-        raise RuntimeError(f"Feature mismatch: {actual} != {expected}")
+        shutil.copytree(downloaded, MODEL_DIR, dirs_exist_ok=True)
+        shutil.copy2(DV_SOURCE, DV_TARGET)
 
     print("Model URI:", MODEL_URI)
     print("Model directory:", MODEL_DIR)

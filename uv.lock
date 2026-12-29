@@ -2134,6 +2134,7 @@ green = [
     { name = "mlflow" },
     { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" } },
     { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "pandas-stubs" },
     { name = "prefect" },
     { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" } },
     { name = "pydantic" },
@@ -2197,6 +2198,7 @@ green = [
     { name = "mlflow", specifier = "==3.17.2" },
     { name = "numpy", specifier = "==2.1.3" },
     { name = "pandas", specifier = "==2.2.3" },
+    { name = "pandas-stubs", specifier = ">=2.2.3,<2.3" },
     { name = "prefect", specifier = "==3.8.8" },
     { name = "pyarrow", specifier = "==19.0.1" },
     { name = "pydantic", specifier = ">=2" },
@@ -2609,6 +2611,19 @@ wheels = [
 [package.optional-dependencies]
 parquet = [
     { name = "pyarrow", version = "27.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
+]
+
+[[package]]
+name = "pandas-stubs"
+version = "2.2.3.250527"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "types-pytz" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5f/0d/5fe7f7f3596eb1c2526fea151e9470f86b379183d8b9debe44b2098651ca/pandas_stubs-2.2.3.250527.tar.gz", hash = "sha256:e2d694c4e72106055295ad143664e5c99e5815b07190d1ff85b73b13ff019e63", size = 106312, upload-time = "2025-05-27T15:24:29.716Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/f8/46141ba8c9d7064dc5008bfb4a6ae5bd3c30e4c61c28b5c5ed485bf358ba/pandas_stubs-2.2.3.250527-py3-none-any.whl", hash = "sha256:cd0a49a95b8c5f944e605be711042a4dd8550e2c559b43d70ba2c4b524b66163", size = 159683, upload-time = "2025-05-27T15:24:28.4Z" },
 ]
 
 [[package]]
@@ -3942,6 +3957,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a7/94/0e9517ecedb99adc937b0515ee254aecc60015166a7067d47c65c3da9f51/typer-0.30.3.tar.gz", hash = "sha256:fff2bdd2c6e32764c61227ce9c3a631a94af0d049e8a4f01fef528ab5314b9b4", size = 214852, upload-time = "2026-12-28T18:27:25.384Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/db/cf/e122639bfa87cbd387039601dce7a14d1a72ca9cf1f66f9eeacd34dcb5c4/typer-0.30.3-py3-none-any.whl", hash = "sha256:f2d15aae126778b54fdd28ad795618b9c7d62df6b81ced20125ed9c77703e2cd", size = 124822, upload-time = "2026-12-28T18:27:24.2Z" },
+]
+
+[[package]]
+name = "types-pytz"
+version = "2026.6.0.20261223"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/1b/5601a166252a2ec6929747ebedf50781ec660f861a3592f0a431290f5213/types_pytz-2026.6.0.20261223.tar.gz", hash = "sha256:63c6ae3eb5231fdad5864c241a62fd7925c9d99fdaf44d95a0a7820efe413425", size = 11452, upload-time = "2026-12-23T07:58:55.9Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4d/45/573046c47c2e70a50139642f116280b641371f6b4198f4d0468d0565726f/types_pytz-2026.6.0.20261223-py3-none-any.whl", hash = "sha256:2b68afe1108721cd81028940dd5df7899f3a00f8dfd74014abac08248e23c940", size = 10217, upload-time = "2026-12-23T07:58:55.19Z" },
 ]
 
 [[package]]

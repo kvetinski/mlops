@@ -9,10 +9,10 @@ and MLflow tracking server :5000. Pickle input must be trusted.
 """
 
 import argparse
+import json
 import pickle
 import subprocess
 import sys
-from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
@@ -26,7 +26,14 @@ from prefect.runtime import flow_run
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import root_mean_squared_error
 
-from mlops_zoomcamp.config import MODEL_NAME, PIPELINE_EXPERIMENT, TRACKING_URI
+from mlops_zoomcamp.config import (
+    GREEN_RF_PARAMS,
+    MODEL_NAME,
+    PIPELINE_EXPERIMENT,
+    TRACKING_URI,
+)
+from mlops_zoomcamp.green_data import CONTRACT_VERSION, SPLITS
+from mlops_zoomcamp.provenance import file_digest, green_provenance
 
 if __package__:
     from . import reliability
@@ -40,21 +47,8 @@ LOCK_DIR = PROJECT_DIR / "module03" / ".locks"
 PREPROCESS_SCRIPT = PROJECT_DIR / "module02" / "preprocess_data.py"
 
 THRESHOLD = 5.5  # Learning exercise, NOT a production model-promotion standard
-MODEL_PARAMS = {
-    "max_depth": 19,
-    "n_estimators": 11,
-    "min_samples_split": 2,
-    "min_samples_leaf": 2,
-    "random_state": 42,
-}
-
-
-def hash_file(path: Path) -> str:
-    digest = sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+MODEL_PARAMS = GREEN_RF_PARAMS
+EXPECTED_OUTPUTS = ("train.pkl", "val.pkl", "test.pkl", "dv.pkl", "data_audit.json")
 
 
 def git_revision() -> str | None:
@@ -86,8 +80,8 @@ def should_retry_health_check(_task, _task_run, state) -> bool:
     log_prints=True,
 )
 def preprocess_data(output_dir: str) -> None:
-    for month in ("01", "02", "03"):
-        path = RAW_DATA_DIR / f"green_tripdata_2023-{month}.parquet"
+    for month in SPLITS.values():
+        path = RAW_DATA_DIR / f"green_tripdata_{month}.parquet"
         if not path.is_file():
             raise FileNotFoundError(f"Missing raw data: {path}")
     if not PREPROCESS_SCRIPT.is_file():
@@ -111,7 +105,7 @@ def preprocess_data(output_dir: str) -> None:
 
 @task(name="validate-datasets", retries=0, cache_policy=NO_CACHE)
 def validate_datasets(output_dir: str) -> None:
-    for filename in ("train.pkl", "val.pkl", "test.pkl", "dv.pkl"):
+    for filename in EXPECTED_OUTPUTS:
         path = Path(output_dir) / filename
         if not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"Missing or empty preprocessed artifact: {path}")
@@ -119,25 +113,29 @@ def validate_datasets(output_dir: str) -> None:
 
 @task(name="capture-lineage", retries=0, cache_policy=NO_CACHE, persist_result=False)
 def capture_lineage(output_dir: str) -> dict:
+    audit = json.loads((Path(output_dir) / "data_audit.json").read_text())
+    if audit["contract"] != CONTRACT_VERSION:
+        raise ValueError("Unexpected Green Taxi contract")
+    provenance = green_provenance(PROJECT_DIR)
+    if any(audit.get(key) != value for key, value in provenance.items()):
+        raise ValueError("Preprocessing source or environment changed")
     paths = [
-        RAW_DATA_DIR / f"green_tripdata_2023-{m}.parquet" for m in ("01", "02", "03")
+        RAW_DATA_DIR / f"green_tripdata_{month}.parquet" for month in SPLITS.values()
     ]
-    paths += [
-        Path(output_dir) / x for x in ("train.pkl", "val.pkl", "test.pkl", "dv.pkl")
-    ]
+    paths += [Path(output_dir) / name for name in EXPECTED_OUTPUTS]
     paths += [
         PREPROCESS_SCRIPT,
         Path(__file__).resolve(),
         Path(__file__).with_name("reliability.py"),
     ]
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
+        "data_audit": audit,
         "git_revision": git_revision(),
         "model_params": MODEL_PARAMS,
         "environment": {
-            "features_sha256": hash_file(
-                PROJECT_DIR / "src" / "mlops_zoomcamp" / "features.py"
-            ),
+            "source_sha256": audit["source_sha256"],
+            "environment_sha256": audit["environment_sha256"],
             "python": sys.version.split()[0],
             "scikit-learn": version("scikit-learn"),
             "mlflow": version("mlflow"),
@@ -150,9 +148,13 @@ def capture_lineage(output_dir: str) -> dict:
             raise FileNotFoundError(path)
         key = path.relative_to(PROJECT_DIR).as_posix()
         manifest["files"][key] = {
-            "sha256": hash_file(path),
+            "sha256": file_digest(path),
             "size_bytes": path.stat().st_size,
         }
+    for split, month in SPLITS.items():
+        key = f"module02/data/green_tripdata_{month}.parquet"
+        if manifest["files"][key]["sha256"] != audit["splits"][split]["sha256"]:
+            raise ValueError(f"{split} input changed after preprocessing")
     manifest["pipeline_fingerprint"] = reliability.fingerprint_from_manifest(manifest)
     return manifest
 
@@ -231,8 +233,9 @@ def record_experiment(
                 "pipeline_fingerprint": lineage["pipeline_fingerprint"],
                 "quality_gate_passed": str(accepted).lower(),
                 "registration_requested": str(register).lower(),
-                "training_period": "2023-01",
-                "validation_period": "2023-02",
+                "data_contract": CONTRACT_VERSION,
+                "training_period": SPLITS["train"],
+                "validation_period": SPLITS["val"],
             }
         )
         mlflow.log_dict(lineage, "lineage/manifest.json")

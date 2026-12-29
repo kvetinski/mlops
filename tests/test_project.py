@@ -47,3 +47,28 @@ def test_notebook_code_is_valid_python(notebook):
         if cell["cell_type"] == "code":
             source = "".join(cell["source"]).removeprefix("%%time\n")
             compile(source, notebook, "exec")
+
+
+def test_yellow_notebook_rules_preserve_ride_ids_and_duration_boundaries():
+    import pandas as pd
+
+    from mlops_zoomcamp.trips import yellow_batch_trips, yellow_locations
+
+    start = pd.Timestamp("2023-03-01 09:00")
+    trips = pd.DataFrame(
+        {
+            "tpep_pickup_datetime": start,
+            "tpep_dropoff_datetime": start
+            + pd.to_timedelta([59, 60, 3600, 3601, None], unit="s"),
+            "PULocationID": [1, None, 161, 1, 1],
+            "DOLocationID": [1, 141, None, 1, 1],
+        },
+        index=[10, 20, 30, 40, 50],
+    )
+    valid = yellow_batch_trips(trips)
+    assert valid["duration"].to_dict() == {20: 1.0, 30: 60.0}
+    assert list(yellow_locations(valid)) == [
+        {"PULocationID": "-1", "DOLocationID": "141"},
+        {"PULocationID": "161", "DOLocationID": "-1"},
+    ]
+    assert "duration" not in trips

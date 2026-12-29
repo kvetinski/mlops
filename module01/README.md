@@ -18,6 +18,8 @@
 5. Train a sparse-feature linear regression model with scikit-learn.
 6. Evaluate on a separate month's data without refitting the vectorizer.
 
+The notebook uses [shared duration and location helpers](../src/mlops_zoomcamp/trips.py). This baseline assumes the observed drop-off zone is available. The [Green Taxi comparison](../docs/experiments/pickup-time-feature-comparison.md) explores what can be estimated when the meter starts.
+
 ### Results
 
 | Metric             |         Result |

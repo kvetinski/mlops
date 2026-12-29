@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from mlops_zoomcamp.features import green_features
+from mlops_zoomcamp.features import MAX_DISTANCE_MILES, green_features
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 MODEL_DIR = ARTIFACTS_DIR / "model"
@@ -18,9 +18,13 @@ VECTORIZER_PATH = ARTIFACTS_DIR / "dv.pkl"
 
 
 class TaxiTrip(BaseModel):
-    PULocationID: int = Field(gt=0)
-    DOLocationID: int = Field(gt=0)
-    trip_distance: float = Field(gt=0, allow_inf_nan=False)
+    """Historical replay with the completed trip's metered distance in miles."""
+
+    PULocationID: int = Field(gt=0, lt=2**63, strict=True)
+    DOLocationID: int = Field(gt=0, lt=2**63, strict=True)
+    trip_distance: float = Field(
+        gt=0, le=MAX_DISTANCE_MILES, allow_inf_nan=False, strict=True
+    )
 
 
 class PredictionResponse(BaseModel):

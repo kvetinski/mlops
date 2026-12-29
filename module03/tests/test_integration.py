@@ -40,6 +40,15 @@ def test_latest_pipeline_run_has_artifacts_and_prefect_available():
         latest.info.run_id, "lineage/manifest.json"
     )
     manifest = json.loads(Path(manifest_path).read_text())
-    assert manifest["schema_version"] == 2
+    assert manifest["schema_version"] in {2, 3}
     assert len(manifest["pipeline_fingerprint"]) == 64
-    assert len(manifest["files"]) == 10
+    if manifest["schema_version"] == 3:
+        audit = manifest["data_audit"]
+        assert set(audit["splits"]) == {"train", "val", "test"}
+        assert all(data["replay_rows"] > 0 for data in audit["splits"].values())
+        for key in ("source_sha256", "environment_sha256"):
+            assert len(audit[key]) == 64
+            assert audit[key] == manifest["environment"][key]
+        assert len(manifest["files"]) == 11
+    else:
+        assert len(manifest["files"]) == 10

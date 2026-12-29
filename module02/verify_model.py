@@ -1,3 +1,4 @@
+import math
 import pickle
 from pathlib import Path
 
@@ -5,7 +6,7 @@ import mlflow
 import mlflow.sklearn
 from sklearn.metrics import root_mean_squared_error
 
-from mlops_zoomcamp.config import MODEL_URI, TRACKING_URI
+from mlops_zoomcamp.config import MODEL_NAME, MODEL_URI, MODEL_VERSION, TRACKING_URI
 
 DATA_DIR = Path(__file__).resolve().parent / "output"
 
@@ -29,7 +30,13 @@ def main():
     print(f"Loaded model: {MODEL_URI}")
     print(f"Test RMSE: {rmse:.4f}")
 
-    assert abs(rmse - 5.5674) < 0.01
+    client = mlflow.MlflowClient()
+    version = client.get_model_version(MODEL_NAME, MODEL_VERSION)
+    expected = client.get_run(version.run_id).data.metrics.get("test_rmse")
+    if expected is None:
+        raise ValueError("Use a Module 2 version with a recorded test_rmse")
+    if not math.isclose(rmse, expected, rel_tol=0, abs_tol=1e-6):
+        raise ValueError(f"Test RMSE differs from the registered run ({expected:.6f})")
 
     print("\nFirst 5 predictions:")
     for actual, predicted in zip(y_test[:5], predictions[:5]):

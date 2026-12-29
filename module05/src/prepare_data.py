@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from mlops_zoomcamp.features import MAX_DISTANCE_MILES
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "module05" / "data"
 
@@ -30,7 +32,7 @@ def prepare(path: Path) -> pd.DataFrame:
     df["trip_date"] = df["lpep_pickup_datetime"].dt.date
 
     # Explicit data-quality indicators.
-    df["distance_over_100_miles"] = df["trip_distance"] > 100
+    df["distance_over_100_miles"] = df["trip_distance"] > MAX_DISTANCE_MILES
 
     df["negative_fare"] = df["fare_amount"] < 0
 

@@ -1,6 +1,6 @@
 # Module 4 — Model Deployment: NYC Green Taxi Trip Duration
 
-A locally deployable **FastAPI inference service** for predicting NYC green taxi trip duration. The service serves a Random Forest model trained and registered in Modules 2–3, loads a matching `DictVectorizer` on startup, and runs inside a Docker image **without requiring a live MLflow server**.
+A local **FastAPI service** for replaying completed NYC Green Taxi trips. It loads a registered Random Forest and its matching `DictVectorizer` on startup and runs inside a Docker image **without requiring a live MLflow server**. See the [pickup-time experiment](../docs/experiments/pickup-time-feature-comparison.md) for a forecast using only information available when the meter starts.
 
 The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi model. [Module 6](../module06/README.md) tests that scorer with local S3 storage.
 
@@ -13,7 +13,7 @@ The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi mo
 | FastAPI `/health` and `/predict`          | Implemented; smoke test passed                         |
 | Docker image (single Uvicorn worker)      | Built and smoke-tested on Ubuntu using host networking |
 | Benchmark runs at concurrency 1, 4, 16    | Completed; plots shown below                           |
-| API integration test suite                | 12 HTTP tests passed against the local image           |
+| API integration test suite                | 13 HTTP tests passed against the retrained model in Uvicorn |
 | Official course batch deployment exercise | [Notebook and CLI](homework)                           |
 
 ## Architecture
@@ -42,7 +42,7 @@ The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi mo
 
 At runtime, the model and vectorizer are loaded **once at application startup**, not once per request. The Docker image includes the MLflow Python package for local model deserialization, but does not need network access to the MLflow tracking server.
 
-## Model and features
+## Original model and features
 
 | Property                     | Value                                                                      |
 | ---------------------------- | -------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ X = vectorizer.transform([features])
 result = model.predict(X)[0]
 ```
 
-**Compatibility requirement:** the model and vectorizer must come from the same training configuration. Matching 5,702 dimensions is a necessary check, but **not proof** that column meanings or feature order match. The most robust future improvement is to log the preprocessing transformer together with the estimator as one versioned inference pipeline.
+The model and vectorizer must come from the same training run. The [current filters](../docs/experiments/pickup-time-feature-comparison.md) produced 5,044 features. Packaging checks the feature count before replacing files. Two encoders of the same size can still map routes to different columns.
 
 ## Repository layout
 
@@ -121,7 +121,7 @@ Approximate response for the tested artifacts:
 {"duration_minutes": 18.61}
 ```
 
-Location IDs must be positive integers. Distance must be finite and positive. Invalid requests return HTTP 422. A duration estimate using actual metered distance is suitable for historical replay. A pickup-time service would need a distance estimate available before the trip.
+Use positive signed 64-bit integer location IDs and a finite numeric distance in miles, strictly above zero and at most 100. Booleans, numeric strings, missing fields and values outside these bounds return HTTP 422.
 
 ## Reproduce locally
 
@@ -129,13 +129,12 @@ Run from the repository root. Complete [Module 2](../module02/README.md) first.
 
 ### 1. Package the model (one-time step)
 
-With the MLflow server available at `http://127.0.0.1:5000` and the original `module02/output/dv.pkl` present:
+Use the shell where you set `TAXI_MODEL_VERSION` in Module 2. Keep MLflow running and use the same run's `module02/output/dv.pkl`. Record the direct model prediction for the HTTP checks.
 
 ```bash
 make setup-green
 source .venvs/green/bin/activate
-# Use the version assigned by your registry. The original experiment used 2.
-export TAXI_MODEL_VERSION=2
+python module04/check_inference.py
 python module04/package_model.py
 ```
 
@@ -163,11 +162,7 @@ docker run --rm --name taxi-duration-host --network host --no-healthcheck \
     --host 127.0.0.1 --port 8001
 ```
 
-In a second terminal:
-
-```bash
-python module04/smoke_test.py
-```
+In a second terminal, run the [HTTP checks](#testing).
 
 The host example changes the application port and disables the image’s port 8000 health check. Use `make live-api` to test port 8001. Add `--network host` to the build command if the Docker bridge cannot resolve package hosts.
 
@@ -184,21 +179,15 @@ The image runs a single Uvicorn worker by default and uses a non-root user.
 
 ## Testing
 
-Smoke test (verified with host networking):
+Set the expected value from `check_inference.py` before testing the service. The fresh `green-v1` tuning run returned 18.56 minutes. The default for the original v2 model is 18.61.
 
 ```bash
-python module04/smoke_test.py
-```
-
-The test checks `GET /health`, a known prediction (~18.61 min), and rejection of a negative distance (HTTP 422).
-
-Run the integration tests against the live service.
-
-```bash
+export TAXI_EXPECTED_MINUTES=18.56
+python module04/smoke_test.py --expected "$TAXI_EXPECTED_MINUTES"
 TAXI_API_URL=http://127.0.0.1:8001 make live-api
 ```
 
-All 12 cases passed locally with the packaged version 2 model. They cover health metadata, the reference prediction, repeatability, invalid and missing fields, and 24 concurrent requests. The recorded prediction is specific to the original model.
+The 13 cases cover health metadata, the reference prediction, repeatability, invalid and missing fields, and 24 concurrent requests.
 
 ## HTTP performance benchmark
 

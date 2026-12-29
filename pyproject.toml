@@ -22,6 +22,7 @@ green = [
     "click",
     "hyperopt==0.3.0",
     "prefect==3.8.8",
+    "pandas-stubs>=2.2.3,<2.3",
     "matplotlib",
     "pyarrow==19.0.1",
     "requests",

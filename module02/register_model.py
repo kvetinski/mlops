@@ -1,3 +1,4 @@
+import json
 import pickle
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import root_mean_squared_error
 
 from mlops_zoomcamp.config import HPO_EXPERIMENT, MODEL_NAME, TRACKING_URI
+from mlops_zoomcamp.green_data import CONTRACT_VERSION
 
 DATA_DIR = Path(__file__).resolve().parent / "output"
 
@@ -27,6 +29,14 @@ def load_pickle(filename):
 
 
 def main():
+    audit_path = DATA_DIR / "data_audit.json"
+    if (
+        not audit_path.is_file()
+        or json.loads(audit_path.read_text()).get("contract") != CONTRACT_VERSION
+    ):
+        raise ValueError(
+            f"Run module02/preprocess_data.py for {CONTRACT_VERSION} before registration."
+        )
     mlflow.set_tracking_uri(TRACKING_URI)
     mlflow.set_experiment("random-forest-best-models")
 
@@ -63,6 +73,7 @@ def main():
         mlflow.set_tags(
             {
                 "source_hpo_run_id": best_run_id,
+                "data_contract": CONTRACT_VERSION,
                 "training_period": "2023-01",
                 "validation_period": "2023-02",
                 "test_period": "2023-03",
@@ -86,6 +97,7 @@ def main():
         )
 
         # Store the fitted feature encoder
+        mlflow.log_artifact(str(audit_path), artifact_path="lineage")
         mlflow.log_artifact(
             str(DATA_DIR / "dv.pkl"),
             artifact_path="preprocessing",

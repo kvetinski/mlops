@@ -2,7 +2,7 @@
 
 I used NYC taxi data to explore how to train, serve, and monitor models. These six modules build on the DataTalks.Club MLOps Zoomcamp. Each module documents its own data, environment, and checks.
 
-**Start with** [the FastAPI service](module04), [drift monitoring](module05), or [the delivery workflow](module06).
+**Start with** [the pickup-time experiment](docs/experiments/pickup-time-feature-comparison.md), [the FastAPI service](module04), [drift monitoring](module05), or [the delivery workflow](module06).
 
 ## Run the checks
 
@@ -22,6 +22,12 @@ UV_OFFLINE=1 make check
 | `.venvs/batch` | `make setup-batch` | Yellow Taxi course model with scikit-learn 1.5.0 and boto3 |
 
 [pyproject.toml](pyproject.toml) defines the groups. [uv.lock](uv.lock) pins them together while keeping incompatible model runtimes separate. Make installs uv in `.venvs/tools`. After editing dependencies, regenerate the lock with `.venvs/tools/bin/uv lock --python 3.12` and run `make check`.
+
+### Can we estimate duration at pickup?
+
+The Green Taxi API uses the final drop-off zone and metered distance. At meter start, those values are unknown. On the same 67,183 March trips, RMSE rose from **5.05 to 8.96 minutes** when the model used only pickup zone, local hour and weekday.
+
+Download the three [Green Taxi files](module02/README.md#running-locally) and run `make compare-features` to reproduce the [comparison and data audit](docs/experiments/pickup-time-feature-comparison.md). This works without MLflow or Prefect and leaves existing model artifacts in place.
 
 ### Live checks
 
@@ -49,7 +55,7 @@ Use `make model` to fetch or verify the Yellow Taxi binary separately. The Green
 
 ## How the modules fit together
 
-- **Online inference.** Modules 2–4 use a Green Taxi model. The API loads its fitted vectorizer and model together so training and serving use the same encoding.
+- **Historical replay.** Modules 2–4 use a Green Taxi model. The API loads its fitted vectorizer and model together so training and serving use the same encoding.
 - **Monitoring.** Module 5 compares historical records from January 2023 and March 2024. The drift reports describe changes in the input data. Live prediction quality would also require outcomes for the served trips.
 - **Batch delivery.** Module 6 tests a separate Yellow Taxi batch scorer with local S3-compatible storage. A separate [integration workflow](.github/workflows/module06-ci.yml) scores a Parquet fixture inside the batch image.
 

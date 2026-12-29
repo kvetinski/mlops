@@ -1,80 +1,95 @@
-import os
+"""Validate Green Taxi trips and prepare the historical replay matrices."""
+
+import json
 import pickle
+from pathlib import Path
 
 import click
 import pandas as pd
 from sklearn.feature_extraction import DictVectorizer
 
 from mlops_zoomcamp.features import green_features
+from mlops_zoomcamp.green_data import (
+    CONTRACT_VERSION,
+    DISTANCE,
+    DO,
+    PU,
+    SPLITS,
+    GreenMonth,
+    load_month,
+)
+from mlops_zoomcamp.provenance import file_digest, green_provenance
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def dump_pickle(obj, filename: str):
-    with open(filename, "wb") as f_out:
-        return pickle.dump(obj, f_out)
+def load_splits(raw_data_path: Path, *, comparison=False):
+    months = {}
+    audit = {
+        "contract": CONTRACT_VERSION,
+        **green_provenance(ROOT, comparison=comparison),
+        "splits": {},
+    }
+    for split, month in SPLITS.items():
+        path = raw_data_path / f"green_tripdata_{month}.parquet"
+        data = load_month(path, split)
+        months[split] = data
+        audit["splits"][split] = {
+            "month": month,
+            "file": path.name,
+            "sha256": file_digest(path),
+            **data.counts(),
+        }
+    return months, audit
 
 
-def read_dataframe(filename: str):
-    df = pd.read_parquet(filename)
-
-    df["duration"] = df["lpep_dropoff_datetime"] - df["lpep_pickup_datetime"]
-    df.duration = df.duration.apply(lambda td: td.total_seconds() / 60)
-    df = df[df.duration.between(1, 60)].copy()
-
-    categorical = ["PULocationID", "DOLocationID"]
-    df[categorical] = df[categorical].astype(str)
-
-    return df
+def check_splits(months: dict[str, GreenMonth]) -> None:
+    for split, data in months.items():
+        if data.replay.empty:
+            raise ValueError(
+                f"{split} ({SPLITS[split]}) has no eligible replay rows. "
+                f"Violations: {data.reasons}"
+            )
 
 
 def preprocess(df: pd.DataFrame, dv: DictVectorizer, fit_dv: bool = False):
-    columns = ["PULocationID", "DOLocationID", "trip_distance"]
-    dicts = [
+    columns = [PU, DO, DISTANCE]
+    records = (
         green_features(*row) for row in df[columns].itertuples(index=False, name=None)
-    ]
-    if fit_dv:
-        X = dv.fit_transform(dicts)
-    else:
-        X = dv.transform(dicts)
+    )
+    X = dv.fit_transform(records) if fit_dv else dv.transform(records)
     return X, dv
 
 
-@click.command()
-@click.option(
-    "--raw_data_path", help="Location where the raw NYC taxi trip data was saved"
-)
-@click.option("--dest_path", help="Location where the resulting files will be saved")
-def run_data_prep(raw_data_path: str, dest_path: str, dataset: str = "green"):
-    # Load parquet files
-    df_train = read_dataframe(
-        os.path.join(raw_data_path, f"{dataset}_tripdata_2023-01.parquet")
-    )
-    df_val = read_dataframe(
-        os.path.join(raw_data_path, f"{dataset}_tripdata_2023-02.parquet")
-    )
-    df_test = read_dataframe(
-        os.path.join(raw_data_path, f"{dataset}_tripdata_2023-03.parquet")
+def write_report(path: Path, report: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
     )
 
-    # Extract the target
-    target = "duration"
-    y_train = df_train[target].values
-    y_val = df_val[target].values
-    y_test = df_test[target].values
 
-    # Fit the DictVectorizer and preprocess data
+def prepare_replay(raw_data_path: Path, dest_path: Path) -> None:
+    months, audit = load_splits(raw_data_path)
+    check_splits(months)
+    dest_path.mkdir(parents=True, exist_ok=True)
     dv = DictVectorizer()
-    X_train, dv = preprocess(df_train, dv, fit_dv=True)
-    X_val, _ = preprocess(df_val, dv, fit_dv=False)
-    X_test, _ = preprocess(df_test, dv, fit_dv=False)
+    for split, data in months.items():
+        frame = data.replay
+        X, _ = preprocess(frame, dv, fit_dv=split == "train")
+        with (dest_path / f"{split}.pkl").open("wb") as stream:
+            pickle.dump((X, frame["duration"].to_numpy()), stream)
+        click.echo(f"{split}: {len(frame):,}/{data.total:,} rows passed")
+    with (dest_path / "dv.pkl").open("wb") as stream:
+        pickle.dump(dv, stream)
+    write_report(dest_path / "data_audit.json", audit)
 
-    # Create dest_path folder unless it already exists
-    os.makedirs(dest_path, exist_ok=True)
 
-    # Save DictVectorizer and datasets
-    dump_pickle(dv, os.path.join(dest_path, "dv.pkl"))
-    dump_pickle((X_train, y_train), os.path.join(dest_path, "train.pkl"))
-    dump_pickle((X_val, y_val), os.path.join(dest_path, "val.pkl"))
-    dump_pickle((X_test, y_test), os.path.join(dest_path, "test.pkl"))
+@click.command()
+@click.option("--raw_data_path", type=click.Path(path_type=Path), required=True)
+@click.option("--dest_path", type=click.Path(path_type=Path), required=True)
+def run_data_prep(raw_data_path: Path, dest_path: Path):
+    """Fit the encoder on January and reuse it for February and March."""
+    prepare_replay(raw_data_path, dest_path)
 
 
 if __name__ == "__main__":

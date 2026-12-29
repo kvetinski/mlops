@@ -8,3 +8,12 @@ MODEL_VERSION = os.getenv("TAXI_MODEL_VERSION", "2")
 MODEL_URI = f"models:/{MODEL_NAME}/{MODEL_VERSION}"
 PIPELINE_EXPERIMENT = "taxi-training-pipeline"
 HPO_EXPERIMENT = "random-forest-hyperopt"
+
+# Fixed for the pickup-time comparison and the Prefect flow.
+GREEN_RF_PARAMS = {
+    "max_depth": 19,
+    "n_estimators": 11,
+    "min_samples_split": 2,
+    "min_samples_leaf": 2,
+    "random_state": 42,
+}

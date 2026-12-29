@@ -8,7 +8,7 @@ MONITORING := .venvs/monitoring/bin
 GROUPS := green monitoring batch
 SOURCES := src tests module01 module02 module03 module04 module05 module06
 
-.PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model \
+.PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch
 
 setup: $(addprefix setup-,$(GROUPS))
@@ -44,6 +44,9 @@ test: setup
 
 model:
 	bash module06/scripts/fetch_model.sh
+
+compare-features: setup-green
+	$(GREEN)/python -m module02.compare_features
 
 live-api: setup-green
 	$(GREEN)/python -m pytest -q -m integration module04/tests

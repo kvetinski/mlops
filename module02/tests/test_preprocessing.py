@@ -3,7 +3,8 @@ import pandas as pd
 from sklearn.feature_extraction import DictVectorizer
 
 from mlops_zoomcamp.features import green_features
-from module02.preprocess_data import preprocess, read_dataframe
+from mlops_zoomcamp.green_data import load_month
+from module02.preprocess_data import preprocess
 
 
 def test_green_training_and_serving_records_agree(tmp_path):
@@ -20,7 +21,7 @@ def test_green_training_and_serving_records_agree(tmp_path):
     )
     path = tmp_path / "trips.parquet"
     raw.to_parquet(path)
-    data = read_dataframe(path)
+    data = load_month(path, "train").replay
     assert data["duration"].tolist() == [1.0, 60.0]
 
     matrix, encoder = preprocess(data, DictVectorizer(), fit_dv=True)
