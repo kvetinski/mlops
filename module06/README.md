@@ -1,5 +1,7 @@
 # Module 6 — Engineering Best Practices
 
+[Documentation](../docs/README.md) · [Batch contract](../docs/governance/data-contracts.md#yellow-taxi-batch) · [Runtime decision](../docs/decisions/002-environment-isolation.md)
+
 **Project:** DataTalksClub MLOps Zoomcamp 2025 — NYC Yellow Taxi Duration Prediction  
 **Scope:** Unit testing, regression testing, S3 integration, code quality, pre-commit, GitHub Actions, Docker packaging, and Terraform with a **local** S3 emulator.
 

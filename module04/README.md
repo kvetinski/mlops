@@ -1,5 +1,7 @@
 # Module 4 — Model Deployment: NYC Green Taxi Trip Duration
 
+[Documentation](../docs/README.md) · [HTTP contract](../docs/governance/data-contracts.md#green-taxi-http-replay) · [Benchmark results](../docs/experiments/inference-benchmarks.md)
+
 A local **FastAPI service** for replaying completed NYC Green Taxi trips. It loads a registered Random Forest and its matching `DictVectorizer` on startup and runs inside a Docker image **without requiring a live MLflow server**. See the [pickup-time experiment](../docs/experiments/pickup-time-feature-comparison.md) for a forecast using only information available when the meter starts.
 
 The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi model. [Module 6](../module06/README.md) tests that scorer with local S3 storage.
@@ -12,7 +14,7 @@ The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi mo
 | Package model and fitted vectorizer       | Completed; offline inference verified                  |
 | FastAPI `/health` and `/predict`          | Implemented; smoke test passed                         |
 | Docker image (single Uvicorn worker)      | Built and smoke-tested on Ubuntu using host networking |
-| Benchmark runs at concurrency 1, 4, 16    | Completed; plots shown below                           |
+| Benchmark runs at concurrency 1, 4, 16    | [Recorded results](../docs/experiments/inference-benchmarks.md)                           |
 | API integration test suite                | 13 HTTP tests passed against the retrained model in Uvicorn |
 | Official course batch deployment exercise | [Notebook and CLI](homework)                           |
 
@@ -84,10 +86,6 @@ module04/
 ├── plot_benchmarks.py             # Plot latency, throughput, failure rate
 ├── tests/
 │   └── test_api.py                # HTTP integration tests
-├── docs/benchmark_plots/         # Benchmark figures committed to Git
-│   ├── latency_vs_concurrency.png
-│   ├── throughput_vs_concurrency.png
-│   └── error_rate_vs_concurrency.png
 └── artifacts/                     # Local model assets; ignored by Git
     ├── model/
     └── dv.pkl
@@ -138,7 +136,7 @@ python module04/check_inference.py
 python module04/package_model.py
 ```
 
-This downloads the selected registered model, copies the fitted vectorizer, and verifies feature dimensions. **Only load the pickle and serialized model from trusted sources.**
+Packaging verifies feature dimensions before copying the model and encoder. [Compare the encoder with the source run](../docs/architecture/data-flow.md#trace-a-served-model) to verify the mapping. **Only load the pickle and serialized model from trusted sources.**
 
 ### 2. Start the API without MLflow
 
@@ -191,50 +189,7 @@ The 13 cases cover health metadata, the reference prediction, repeatability, inv
 
 ## HTTP performance benchmark
 
-Three local runs used **200 measured requests each**, with 10 warmup requests by default, at concurrency levels **1, 4, and 16**. The same example trip was submitted repeatedly. The benchmark uses a Python thread pool and opens a new HTTP connection per request; results include network, HTTP handling, validation, vectorization, and model prediction.
-
-Run and reproduce the reports:
-
-```bash
-python module04/benchmark_api.py --requests 200 --concurrency 1  --output module04/reports/c1.json
-python module04/benchmark_api.py --requests 200 --concurrency 4  --output module04/reports/c4.json
-python module04/benchmark_api.py --requests 200 --concurrency 16 --output module04/reports/c16.json
-python module04/plot_benchmarks.py
-```
-
-### Observed results
-
-The table and plots show the original measurements from the local JSON reports, rounded to two decimal places.
-
-| Concurrency | Throughput (requests/s) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP failures |
-| ----------: | ----------------------: | -------: | -------: | -------: | ------------: |
-| 1 | 460.80 | 2.00 | 3.13 | 3.35 | 0% |
-| 4 | 468.78 | 8.46 | 10.34 | 11.66 | 0% |
-| 16 | 478.59 | 33.10 | 39.19 | 43.60 | 0% |
-
-![HTTP latency percentiles vs concurrency](docs/benchmark_plots/latency_vs_concurrency.png)
-
-![HTTP throughput vs concurrency](docs/benchmark_plots/throughput_vs_concurrency.png)
-
-![HTTP failure rate vs concurrency](docs/benchmark_plots/error_rate_vs_concurrency.png)
-
-### Interpretation
-
-- **Throughput was nearly flat:** increasing concurrency from 1 to 16 improved measured throughput by only about **4%** (~461 → ~479 requests/s).
-- **Latency increased sharply:** p50 rose from about **2 ms to 33 ms**, while p99 rose from about **3–4 ms to 44 ms**. The service handled more outstanding requests without a corresponding increase in processing capacity.
-- **No failures were observed** in these short runs. That does not establish availability under long-duration load, resource exhaustion, or higher concurrency.
-- The throughput chart's vertical axis starts near **460**, rather than zero, making the small relative gain look larger visually.
-
-These observations are **consistent with an early throughput bottleneck or load-generator limit**; the plots alone do not prove CPU saturation or identify the bottleneck. Collect container CPU/memory metrics, repeat trials with more requests, compare connection reuse and a stronger load generator, and profile preprocessing versus prediction before drawing capacity conclusions.
-
-### Benchmark limitations
-
-- Single local machine and one Uvicorn worker, with no independent load-generator host.
-- Only 200 requests per concurrency level; particularly noisy for p99 estimates.
-- One repeated route and distance, so no distribution of real-world inputs.
-- Percentiles are computed from **successful HTTP requests only**; failure rate is reported separately.
-- The benchmark throughput is **all completed requests / wall-clock duration**, rather than successful-only throughput.
-- No sustained soak test, memory-leak analysis, or cold-start measurement.
+The [benchmark report](../docs/experiments/inference-benchmarks.md) covers the request mix, latency percentiles, throughput, plots and reproduction commands. The recorded runs used one worker on one host.
 
 ## Yellow Taxi batch exercise
 
@@ -256,4 +211,4 @@ The CLI writes to `module04/homework/output/`. For the notebook, run `make noteb
 - Repeat the benchmark with multiple trials and CPU and memory measurements.
 - Add request metrics, tracing and readiness checks.
 
-Keep local models, raw data and new benchmark reports in their ignored directories. The three historical plots live under `docs/benchmark_plots/`.
+Keep local models, raw data and new benchmark reports in their ignored directories.

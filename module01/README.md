@@ -1,15 +1,17 @@
 # Module 01 — NYC Taxi Duration Prediction
 
+[Documentation](../docs/README.md) · [Data flow](../docs/architecture/data-flow.md#yellow-taxi-batch) · [Notebook environments](../CONTRIBUTING.md#choose-a-working-environment)
+
 **Objective:** Predict taxi trip duration from pickup and dropoff locations using a linear regression model.
 
-### Dataset
+## Dataset
 
 - Source: [NYC Taxi & Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
 - Training: January 2023 Yellow Taxi trips
 - Validation: February 2023 Yellow Taxi trips
 - Target: Trip duration in minutes
 
-### Approach
+## Approach
 
 1. Load Parquet data with Pandas.
 2. Calculate trip duration from pickup and dropoff timestamps.
@@ -20,7 +22,7 @@
 
 The notebook uses [shared duration and location helpers](../src/mlops_zoomcamp/trips.py). This baseline assumes the observed drop-off zone is available. The [Green Taxi comparison](../docs/experiments/pickup-time-feature-comparison.md) explores what can be estimated when the meter starts.
 
-### Results
+## Results
 
 | Metric             |         Result |
 | ------------------ | -------------: |
@@ -35,7 +37,7 @@ Validation RMSE is approximately 2.13% higher than training RMSE, indicating rel
 
 The model uses only pickup and dropoff locations. It does not account for traffic, departure time, route characteristics, or location-pair interactions.
 
-### Reproduce Locally
+## Reproduce Locally
 
 Run from the repository root with Python 3.12 and Make.
 
@@ -55,4 +57,4 @@ curl -fL -o module01/data/yellow_tripdata_2023-02.parquet \
 
 Open `01_exploration.ipynb` and execute all cells.
 
-The raw datasets are not included in this repository.
+The raw datasets are excluded from Git. This notebook fits its own model. The batch job uses a [separate pretrained artifact](../module06/README.md#prerequisites).

@@ -1,8 +1,10 @@
 # Module 5 — Model monitoring for NYC Green Taxi
 
+[Documentation](../docs/README.md) · [Monitoring population](../docs/governance/data-contracts.md#monitoring-population) · [Data flow](../docs/architecture/data-flow.md#historical-monitoring)
+
 Reproducible, local monitoring of NYC Green Taxi trip data using **Evidently**, **PostgreSQL**, **Grafana**, and Docker Compose. Built as part of the DataTalksClub MLOps Zoomcamp 2025 and extended with feature-level drift diagnostics, idempotent database writes, and automated verification.
 
-> **Scope:** This module monitors *historical taxi records*, not live predictions from the Module 4 FastAPI model. In particular, `fare_amount` is a contextual data-quality field, **not** an input feature of that model. No live model-quality claims should be inferred from these drift scores.
+> These checks use historical taxi files. The dashboard has no API prediction outcomes. Fare amount provides context for data quality and stays out of the model inputs.
 
 ## Architecture
 
@@ -115,7 +117,7 @@ The sample password is **for local development only**. Use secrets/environment m
 
 Total persisted: **124 feature/day measurements** across **31 days**.
 
-### Weekday/weekend analysis
+### Weekday and weekend analysis
 
 | Feature | Weekday mean PSI (21 days) | Weekend mean PSI (10 days) | Weekday drift | Weekend drift |
 |---|---:|---:|---:|---:|

@@ -1,0 +1,57 @@
+# Contributing
+
+[Project home](README.md) · [Documentation index](docs/README.md) · [Runtime decision](docs/decisions/002-environment-isolation.md)
+
+## First checkout
+
+Use Linux, GNU Make and Python 3.12 with `venv`. Run commands from the repository root. Setup installs the pinned uv tool in `.venvs/tools` and creates three environments. The first sync needs network access.
+
+```bash
+make setup
+UV_OFFLINE=1 make check
+```
+
+The [repository workflow](.github/workflows/checks.yml) runs the same commands. `make check` verifies the lock, installed dependencies, Ruff lint and formatting, strict typing of [shared code](src/mlops_zoomcamp), and tests for the six modules. Unit tests use fixtures and run without a model download or a live server. `make test` runs just the test suites after syncing.
+
+## Choose a working environment
+
+| Change | Setup | Focused check after setup |
+| --- | --- | --- |
+| Green data, training, Prefect or HTTP service | `make setup-green` | `.venvs/green/bin/python -m pytest -q tests module02/tests module03/tests module04/tests` |
+| Drift or data quality | `make setup-monitoring` | `.venvs/monitoring/bin/python -m pytest -q module05/tests` |
+| Yellow Taxi delivery | `make setup-batch` | `make -f module06/Makefile check` |
+
+Use `make notebook-green` for the [baseline](module01/README.md) and `make notebook-batch` for the [saved Yellow Taxi model](module04/README.md#yellow-taxi-batch-exercise). Both notebook environments are separate from the three test environments.
+
+## Change a dependency
+
+Edit the relevant group in [pyproject.toml](pyproject.toml). After setup, regenerate [uv.lock](uv.lock) and review both files together.
+
+```bash
+UV_CACHE_DIR="$PWD/.venvs/uv-cache" .venvs/tools/bin/uv lock --python 3.12
+git diff -- pyproject.toml uv.lock
+make check
+```
+
+If the change affects a serialized model, verify the artifact and compare predictions in its target runtime. Use `make model` for the pinned Yellow Taxi binary. The [Green workflow](module02/README.md#running-locally) creates its own registered model. Only load trusted serialized artifacts.
+
+## Live checks
+
+Start the relevant services first. The [Makefile](Makefile) keeps these checks separate from the offline suites.
+
+| Command | Prerequisites and effects |
+| --- | --- |
+| `make compare-features` | [Three Green files](module02/README.md#running-locally). Writes a local JSON report. Requires no server. |
+| `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |
+| `make live-api` | [Packaged service](module04/README.md#testing) on loopback port 8001 or `TAXI_API_URL`. Set `TAXI_EXPECTED_MINUTES` from the selected model's direct prediction. |
+| `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |
+| `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
+
+The [batch workflow](.github/workflows/module06-ci.yml) also builds the container, provisions a LocalStack bucket with Terraform and exercises the image. Publishing requires an explicit manual dispatch. For local container checks follow [Module 6](module06/README.md#container-packaging).
+
+## Prepare a change for review
+
+- Include a passing case and a failure case for changed behavior. If eligibility changes, show which rows moved and evaluate competing models on the same rides.
+- Describe the affected workload, how you verified the change and what would restore the previous behavior. Distinguish measurements from assumptions.
+- Keep executable setup in the module guide. Update the [data contracts](docs/governance/data-contracts.md) for schema changes, a decision record for a lasting trade-off, or the [runbook](docs/operations/runbooks/pipeline-failure.md) for a changed recovery procedure. Link new pages from the [index](docs/README.md).
+- Check `git diff --check` and review the staged files. Keep credentials, datasets, generated runs, model binaries and local infrastructure state out of Git.

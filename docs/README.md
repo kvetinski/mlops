@@ -1,0 +1,30 @@
+# Documentation
+
+[Project home](../README.md) · [Set up a development environment](../CONTRIBUTING.md) · [Recover a failed flow](operations/runbooks/pipeline-failure.md)
+
+## Find an answer
+
+| I need to… | Start here |
+| --- | --- |
+| Understand which components run together and what can fail independently | [Architecture overview](architecture/overview.md) |
+| Trace a prediction from an input file to a model version or batch output | [Data flow and lineage](architecture/data-flow.md) |
+| Check a field, a cutoff, a missing value or an HTTP response | [Data contracts](governance/data-contracts.md) |
+| Decide which fields are safe to use at pickup | [ADR 001 · Prediction time](decisions/001-prediction-time-contract.md) |
+| Change a dependency without breaking a saved model | [ADR 002 · Runtime isolation](decisions/002-environment-isolation.md) |
+| Compare forecast and replay error on the same trips | [Pickup-time feature comparison](experiments/pickup-time-feature-comparison.md) |
+| Interpret the latency and throughput measurements | [HTTP inference benchmarks](experiments/inference-benchmarks.md) |
+| Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
+| Investigate a drift flag | [Monitoring results and seasonal effects](../module05/README.md#weekday-and-weekend-analysis) |
+
+An architecture decision record (ADR) explains a choice and when to reconsider it. Experiments preserve measurements and their limits. The module guides below contain the commands for each workload.
+
+## Implementation guides
+
+| Module | What to run | Entry point |
+| --- | --- | --- |
+| [01 · Baseline](../module01/README.md) | Fit the exploratory Yellow Taxi regression | [Notebook](../module01/notebooks/01_exploration.ipynb) |
+| [02 · Model registry](../module02/README.md) | Prepare Green Taxi data, tune a forest and verify a model version | [Preprocessing](../module02/preprocess_data.py) · [Registration](../module02/register_model.py) |
+| [03 · Orchestration](../module03/README.md) | Train with fixed parameters and inspect the MLflow manifest | [Prefect flow](../module03/pipeline.py) |
+| [04 · Inference](../module04/README.md) | Package and serve Green Taxi replay or run the separate Yellow Taxi exercise | [FastAPI](../module04/api.py) · [Yellow scorer](../module04/homework/score.py) |
+| [05 · Monitoring](../module05/README.md) | Replay daily data quality and drift metrics | [Collector](../module05/src/collect_drift.py) · [Dashboard](../module05/dashboards/green_taxi_monitoring.json) |
+| [06 · Delivery](../module06/README.md) | Score a batch on disk or test the image against local S3 storage | [Batch CLI](../module06/homework/batch.py) · [Integration workflow](../.github/workflows/module06-ci.yml) |

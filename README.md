@@ -1,66 +1,65 @@
 # MLOps for NYC taxi trip duration
 
-I used NYC taxi data to explore how to train, serve, and monitor models. These six modules build on the DataTalks.Club MLOps Zoomcamp. Each module documents its own data, environment, and checks.
+[System design](docs/architecture/overview.md) · [Experiment results](docs/experiments/pickup-time-feature-comparison.md) · [Pipeline recovery](docs/operations/runbooks/pipeline-failure.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-**Start with** [the pickup-time experiment](docs/experiments/pickup-time-feature-comparison.md), [the FastAPI service](module04), [drift monitoring](module05), or [the delivery workflow](module06).
+How much can we tell a rider when the meter starts? On 67,183 Green Taxi rides in March 2023, a model using pickup zone, hour and weekday had **8.96 minutes** of root mean squared error (RMSE). On the same rides, a second model using the pickup and drop-off zones and final metered distance scored **5.05 minutes**. The actual drop-off and distance arrive too late for a pickup estimate.
 
-## Run the checks
+This repository implements two ways to score completed NYC taxi trips and an offline experiment for a pickup forecast. All three run locally.
 
-Run these commands from the repository root on Linux with GNU Make, Python 3.12 and its `venv` module. The first run downloads packages. No taxi data, model binary, cloud account or running server is required.
+## System at a glance
+
+```mermaid
+flowchart LR
+    G[Green Taxi records] --> T[Training and MLflow]
+    T -->|Manual packaging| A[FastAPI replay]
+    G --> F[Pickup experiment]
+    G --> D[Historical drift checks]
+    D --> P[PostgreSQL and Grafana]
+    Y[Yellow Taxi records] --> B[Batch scorer]
+    M[Pinned course model] --> B
+    B --> O[Parquet on disk or S3]
+```
+
+| Workload | Inputs available at scoring | Output |
+| --- | --- | --- |
+| [Green Taxi replay](module04/README.md#api-contract) | Pickup and final drop-off zones, metered miles | One duration estimate in minutes per HTTP request |
+| [Yellow Taxi batch](module06/README.md) | Completed trips with timestamps for filtering and zones for scoring | Parquet with a ride ID and predicted minutes for each eligible row |
+| [Pickup experiment](docs/experiments/pickup-time-feature-comparison.md) | Pickup zone, local hour and weekday | Offline comparison of feature sets and eligible populations |
+
+[Monitoring](module05/README.md) compares separate historical files. The dashboard has no connection to API traffic or prediction outcomes.
+
+## Quick start
+
+From the repository root on Linux, use GNU Make and Python 3.12 with `venv`. Setup downloads the locked dependencies. The offline checks need no taxi files, model binaries, services or cloud credentials.
 
 ```bash
 make setup
 UV_OFFLINE=1 make check
 ```
 
-`make check` also works on its own. It syncs the locked environments, checks dependencies, runs Ruff across the modules, type-checks [the shared package](src/mlops_zoomcamp), and runs the tests in the appropriate environments. The [CI workflow](.github/workflows/checks.yml) runs the same checks. Use `make test` for just the test suites after setup.
+To reproduce the pickup experiment, download the [three Green Taxi files](module02/README.md#running-locally), then run `make compare-features`. It writes counts, provenance and scores to `module02/output/feature-comparison.json` without replacing any trained model.
 
-| Environment | Setup | Purpose |
+## Measured results
+
+| Question | Local evidence | Interpretation |
 | --- | --- | --- |
-| `.venvs/green` | `make setup-green` | Training, Prefect and serving with scikit-learn 1.6.1 |
-| `.venvs/monitoring` | `make setup-monitoring` | Evidently, PostgreSQL client and drift tests |
-| `.venvs/batch` | `make setup-batch` | Yellow Taxi course model with scikit-learn 1.5.0 and boto3 |
+| How accurate is a model trained and scored on the broader pickup population? | [9.23 minutes RMSE on 69,384 labeled March 2023 trips](docs/experiments/pickup-time-feature-comparison.md) | The larger population includes rides with unusable metered distance. Trips without valid labels remain unmeasured. |
+| Did more concurrency improve throughput? | [461 to 479 requests/s as concurrency rose from 1 to 16](docs/experiments/inference-benchmarks.md) | The 95th percentile latency rose from 3.13 to 39.19 ms in brief single-host tests. |
+| Does the Yellow Taxi job reproduce the reference output? | [3,316,216 predictions averaging 14.2039 minutes](module06/README.md#quality-and-regression-testing) | This checks scoring consistency. Assessing accuracy also requires comparing predictions with actual durations. |
 
-[pyproject.toml](pyproject.toml) defines the groups. [uv.lock](uv.lock) pins them together while keeping incompatible model runtimes separate. Make installs uv in `.venvs/tools`. After editing dependencies, regenerate the lock with `.venvs/tools/bin/uv lock --python 3.12` and run `make check`.
+## Engineering decisions and operating limits
 
-### Can we estimate duration at pickup?
+- [Separate forecasts from replay](docs/decisions/001-prediction-time-contract.md). A release decision needs an evaluation population and features that match the intended request.
+- [Isolate model runtimes](docs/decisions/002-environment-isolation.md). The training and batch models use different scikit-learn versions under one dependency lock.
+- [Inspect the training run](docs/architecture/data-flow.md) before packaging. The model and encoder travel separately. Equal feature counts cannot establish that two encoders assign the same columns.
+- [Recover a failed pipeline](docs/operations/runbooks/pipeline-failure.md). Prefect isolates each run and coordinates registration on one host. Model changes require manual packaging and restart. The project has no service-level objectives.
 
-The Green Taxi API uses the final drop-off zone and metered distance. At meter start, those values are unknown. On the same 67,183 March trips, RMSE rose from **5.05 to 8.96 minutes** when the model used only pickup zone, local hour and weekday.
+## Documentation and background
 
-Download the three [Green Taxi files](module02/README.md#running-locally) and run `make compare-features` to reproduce the [comparison and data audit](docs/experiments/pickup-time-feature-comparison.md). This works without MLflow or Prefect and leaves existing model artifacts in place.
+Use the [documentation index](docs/README.md) to follow a dataset, inspect a decision, find a runbook or navigate the six original modules. The [contributor guide](CONTRIBUTING.md) covers dependency changes, CI and live integration checks.
 
-### Live checks
-
-Start the services described in the relevant module before running these commands.
-
-| Command | Prerequisite |
-| --- | --- |
-| `make live-pipeline` | [MLflow and Prefect](module03/README.md) with a completed pipeline run |
-| `make live-api` | [Packaged Green Taxi API](module04/README.md) on `127.0.0.1:8001` or `TAXI_API_URL` |
-| `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md) and `MONITORING_DATABASE_URL` |
-| `make live-batch` | [LocalStack](module06/README.md) on loopback. This writes a small S3 fixture and output. |
-
-Use `make model` to fetch or verify the Yellow Taxi binary separately. The Green Taxi model comes from your own MLflow run. Set `MLFLOW_TRACKING_URI`, `TAXI_MODEL_NAME` and `TAXI_MODEL_VERSION` before verification or packaging to select your registered version. Defaults reproduce the original registry path `models:/nyc-green-taxi-rf/2` on `http://127.0.0.1:5000`.
-
-## What to inspect
-
-| Module | Engineering question | Implementation |
-| --- | --- | --- |
-| [01 · Baseline](module01) | How well can pickup and drop-off locations predict trip duration? | A linear regression baseline on NYC Yellow Taxi data, validated on a later month. |
-| [02 · Model registry](module02) | How do I compare training runs and retrieve the selected model? | scikit-learn, Hyperopt, and MLflow for experiment tracking and model registration. |
-| [03 · Orchestration](module03) | What happens when a training step fails or a candidate misses the quality threshold? | A [Prefect flow](module03/pipeline.py) with evaluation, artifact checks, and a [failure exercise](module03/failure_lab.py). |
-| [04 · Inference](module04) | Can the service predict without a live MLflow server? | A packaged model and vectorizer, [FastAPI endpoints](module04/api.py), Docker, and a separate [batch exercise](module04/homework). |
-| [05 · Monitoring](module05) | Which fields changed between two historical Green Taxi datasets? | Evidently drift checks, PostgreSQL metrics, and a Grafana dashboard. |
-| [06 · Delivery](module06) | Can a batch scorer read and write the expected Parquet data in CI? | Regression and integration tests, a local S3 emulator, Terraform, Docker, and [GitHub Actions](https://github.com/kvetinski/mlops/actions). |
-
-## How the modules fit together
-
-- **Historical replay.** Modules 2–4 use a Green Taxi model. The API loads its fitted vectorizer and model together so training and serving use the same encoding.
-- **Monitoring.** Module 5 compares historical records from January 2023 and March 2024. The drift reports describe changes in the input data. Live prediction quality would also require outcomes for the served trips.
-- **Batch delivery.** Module 6 tests a separate Yellow Taxi batch scorer with local S3-compatible storage. A separate [integration workflow](.github/workflows/module06-ci.yml) scores a Parquet fixture inside the batch image.
+This project builds on [DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp) using [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
 ## Related project
 
 [FraudWatch](https://github.com/kvetinski/fraudwatch) applies these ideas to streaming fraud detection. Its Go ingestion service and Python workers track which model produced each decision, handle delayed labels, and recover from message redelivery. Start with the [recovery test](https://github.com/kvetinski/fraudwatch/blob/master/tests/test_scoring_recovery.py) or the [replay workflow](https://github.com/kvetinski/fraudwatch#historical-replay-and-evaluation).
-
-[DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp) · [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)

@@ -1,5 +1,7 @@
 # Module 02 — Experiment Tracking and Model Management
 
+[Documentation](../docs/README.md) · [Training data contract](../docs/governance/data-contracts.md#green-taxi-training-data) · [Model lineage](../docs/architecture/data-flow.md)
+
 ## Objective
 
 Build a reproducible machine learning experimentation workflow using MLflow, scikit-learn, and Hyperopt.
@@ -91,7 +93,7 @@ mlflow server \
   --port 5000
 ```
 
-In the first terminal, run the experiment and inspect the registered version.
+In the first terminal, set `MLFLOW_TRACKING_URI` and `TAXI_MODEL_NAME` if you need to override the [defaults](../src/mlops_zoomcamp/config.py) of `http://127.0.0.1:5000` and `nyc-green-taxi-rf`. Run the experiment and inspect the registered version.
 
 ```bash
 python module02/train.py
@@ -100,26 +102,15 @@ python module02/select_model.py
 python module02/register_model.py
 ```
 
-Use the version assigned by your registry. The example assumes the first registration in an empty registry. Verification checks the March RMSE against `test_rmse` logged by that Module 2 run. Use its matching test matrix. The Prefect flow only evaluates February.
+Set `TAXI_MODEL_VERSION` to the version assigned by your registry. The example assumes a first registration in an empty registry. The default version 2 refers to the original experiment. Verification checks the March RMSE against `test_rmse` logged by that Module 2 run. Use its matching test matrix. The Prefect flow only evaluates February.
 
 ```bash
 export TAXI_MODEL_VERSION=1
 python module02/verify_model.py
 ```
 
-## Engineering considerations
+## Handoff to serving
 
-- Training, validation, and test datasets are separated chronologically.
-- MLflow records parameters, training metrics, validation metrics, and model lineage.
-- The held-out test dataset is evaluated after selecting the best model.
-- Serialized models and training datasets are excluded from Git.
-- Loading serialized Python objects requires trusting their source.
-- The current model expects preprocessed feature matrices; preprocessing and inference are not yet packaged into a single serving pipeline.
+Keep the encoder, matrices and audit from the same preprocessing run. Both the local output files and the MLflow model must come from trusted sources. Use the [pairing check](../docs/architecture/data-flow.md#trace-a-served-model) and [packaging instructions](../module04/README.md#reproduce-locally) before serving.
 
-## Future improvements
-
-- Automated retraining orchestration.
-- Deployment-ready preprocessing and inference pipeline.
-- Model promotion using MLflow aliases.
-- CI/CD and automated model evaluation.
-- Drift detection and monitoring.
+The [Prefect flow](../module03/README.md) is a separate training path using fixed hyperparameters. It does not run Hyperopt. The two paths share the [replay contract](../docs/governance/data-contracts.md#green-taxi-training-data).

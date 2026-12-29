@@ -1,5 +1,7 @@
 # Module 03 — ML Pipeline Orchestration
 
+[Documentation](../docs/README.md) · [Pipeline failure runbook](../docs/operations/runbooks/pipeline-failure.md) · [Fingerprint and lineage](../docs/architecture/data-flow.md#how-the-prefect-fingerprint-works)
+
 A **local-first, end-to-end training workflow** built for [DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp). It orchestrates data preprocessing, Random Forest training, evaluation, experiment tracking, and *optional* model registration.
 
 **Stack:** Python 3.12, Prefect 3, MLflow 3, scikit-learn, Pandas, NYC Green Taxi trip records. No cloud account is required.
@@ -137,12 +139,6 @@ bash module03/run_checks.sh
 make live-pipeline
 ```
 
-A separate failure exercise is provided:
-
-```bash
-python module03/failure_lab.py --case transient  # retry -> completed
-python module03/failure_lab.py --case permanent  # no retry -> failed (expected)
-python module03/failure_lab.py --case rejected   # completed, registration skipped
-```
+For a failed flow or an unexpected registry result, follow the [recovery runbook](../docs/operations/runbooks/pipeline-failure.md). Its [practice cases](../docs/operations/runbooks/pipeline-failure.md#practice-without-training) exercise a transient outage, a permanent input failure and a quality rejection without training a model.
 
 The live integration test reads the latest pipeline run without starting training or registering a version. It supports historical schema 2 manifests and checks audit counts and digests for schema 3.
