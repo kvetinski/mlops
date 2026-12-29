@@ -10,12 +10,34 @@ import hashlib
 import json
 import math
 import time
+from calendar import monthrange
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 
 import requests
 
 FINGERPRINT_TAG = "pipeline_fingerprint"
+
+
+def input_lag_days(periods: dict[str, str], splits: dict) -> int:
+    """Worst gap between the last eligible pickup date and its expected month end."""
+    gaps = []
+    for split in ("train", "val", "test"):
+        month = periods[split]
+        start = date.fromisoformat(month + "-01")
+        last = date.fromisoformat(splits[split]["latest_replay_date"])
+        if last.replace(day=1) != start:
+            raise ValueError(f"Unexpected {split} pickup date for {month}")
+        gaps.append(monthrange(start.year, start.month)[1] - last.day)
+    return max(gaps)
+
+
+def check_freshness(periods, splits, fields):
+    gap = input_lag_days(periods, splits)
+    fields["input_lag_days"] = gap
+    if gap:
+        raise ValueError(f"Stale scheduled input, maximum gap {gap} day(s)")
 
 
 def is_retryable_health_error(exc: Exception) -> bool:

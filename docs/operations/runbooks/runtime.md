@@ -62,7 +62,9 @@ The [scoring CLI](../../../module06/homework/batch.py) and [Prefect flow](../../
 | Training completed but quality failed | Check the latest `accepted` value and [validation policy](model-rollback.md). A completed run can reject a model. The previous champion remains available. |
 | Job is stale or missing | Check the scheduler and Pushgateway. A crash before reporting can leave a previous success visible. Inspect Prefect or the CLI exit status before retrying. |
 
-**Freshness** is elapsed wall time since the last successful completion, including reuse. It says nothing about the age of the input data. Pushgateway retains the latest reported attempt per job, so concurrent backfills can overwrite each other's gauges. Use the traces and logs for individual attempts. No success sample exists until the first success. Restarting the gateway clears its in-memory values.
+**Job age** measures time since the last successful completion, including reuse. **Scheduled input lag** measures the largest gap to month end across the most recently audited scheduled window. The [reliability runbook](reliability.md) explains both the prediction budget panel and how to find missed training deadlines.
+
+Pushgateway retains the latest report for each metric per job. Concurrent backfills can overwrite each other's job metrics. Use traces and logs for individual attempts. No success sample exists until the first success. Restarting the gateway clears its in-memory values.
 
 ## Collection limits and cleanup
 

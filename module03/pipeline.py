@@ -423,6 +423,8 @@ def training_pipeline(
                     "Expected positive timeouts, nonnegative lag and 0 to 50 retries"
                 )
             if train_month is None:
+                fields["scheduled_for"] = flow_run.scheduled_start_time.isoformat()
+                fields["lag_months"] = lag_months
                 train_month = shift_month(
                     flow_run.scheduled_start_time.strftime("%Y-%m"), -3 - lag_months
                 )
@@ -441,6 +443,11 @@ def training_pipeline(
         ) as fd:
             with stage("prepare_partition"):
                 lineage = prepare_partition(target, inputs, timeout_seconds, fd)
+            if "scheduled_for" in fields:
+                with stage("input_freshness"):
+                    reliability.check_freshness(
+                        inputs["periods"], lineage["data_audit"]["splits"], fields
+                    )
             with stage("run_partition"):
                 result = run_partition(
                     lineage, target, flow_id, register, timeout_seconds

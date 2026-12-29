@@ -93,6 +93,8 @@ python -m module03.pipeline --serve --cron '0 6 1 * *' --lag-months 2 --concurre
 
 This creates or updates the Prefect deployment `green-taxi-training-pipeline/monthly-replay`. The default cron runs at 06:00 UTC on the first day of each month. With zero lag it uses the three months before the scheduled start month. For a June 1 run, zero lag selects March–May. The example skips two more months for delivery time and selects January–March. A late start preserves the planned window. Stop the foreground runner with Ctrl+C to pause its schedule.
 
+Scheduled runs check that each of the three months has an eligible replay pickup on its final day before training or reusing a model. A gap stops the flow at `input_freshness`. Check the [monthly error budget](../docs/operations/runbooks/reliability.md) using the same delivery lag as the deployment. Explicit training months and backfills keep the historical data checks and cannot satisfy a scheduled slot.
+
 | Option | Default | Scope |
 | --- | ---: | --- |
 | `--concurrency` | 1 | Maximum simultaneous child processes per backfill or simultaneous runs for this Prefect deployment |

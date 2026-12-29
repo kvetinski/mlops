@@ -14,6 +14,7 @@ import pytest
 from mlops_zoomcamp.green_data import DISTANCE, DO, DROPOFF, PICKUP, PU, SPLITS
 from module04 import api
 from module05.src import replay
+from module05.src.segment_guard import compare_runs
 
 
 def trips(year=2024):
@@ -108,6 +109,41 @@ def test_registered_model_must_have_the_expected_holdout():
 
 
 @pytest.mark.integration
+def test_segment_guard_uses_previous_routes_even_if_candidate_knows_them(package):
+    hashes = {"2023-01": "jan", "2023-03": "mar", "2024-03": "current"}
+    frames = {
+        month: pd.concat([trips(int(month[:4]))] * 20, ignore_index=True)
+        for month in ("2023-03", "2024-03")
+    }
+    data = "paired-dataset", hashes, frames
+    model, metadata = package
+    candidate = SimpleNamespace(
+        predict=lambda frame: np.where(frame[PU] == 1, 11.0, 9.0),
+        named_steps={
+            "encoder": SimpleNamespace(vocabulary_={"PU_DO=1_2": 0, "PU_DO=5_2": 1})
+        },
+    )
+    with psycopg.connect(os.environ["REPLAY_TEST_DATABASE_URL"]) as conn:
+        with conn.transaction(force_rollback=True):
+            old = replay.score(conn, *data, model, metadata)
+            new = replay.score(
+                conn, *data, candidate, metadata.model_copy(update={"sha256": "c" * 64})
+            )
+            for run in (old, new):
+                replay.deliver(conn, run, *data, datetime(2024, 4, 3))
+            report = compare_runs(conn, old, new)
+            assert report["segments"]["unseen"]["labels"] == 20
+            assert report["segments"]["unseen"]["change"] == 1
+            assert report["segments"]["seen"]["change"] < 0
+            assert "unseen" in report["regressions"]
+            assert report["status"] == "regression"
+            with pytest.raises(ValueError, match="two different"):
+                compare_runs(conn, old, old)
+            with pytest.raises(ValueError, match="same dataset"):
+                compare_runs(conn, old, "missing")
+
+
+@pytest.mark.integration
 def test_replay_database(package):
     hashes = {"2023-01": "jan", "2023-03": "mar", "2024-03": "current"}
     frames = {"2023-03": trips(2023), "2024-03": trips()}
@@ -157,6 +193,25 @@ def test_replay_database(package):
                 "SELECT count(*) FROM replay_v1.comparison WHERE run_id=%s AND labeled=0 AND rmse IS NULL",
                 (other,),
             ).fetchone() == (3,)
+            assert compare_runs(conn, run, other)["pending"] == 4
+            replay.deliver(conn, other, *data, complete)
+            report = compare_runs(conn, run, other)
+            assert report["excluded"] == 1
+            assert report["segments"]["overall"]["labels"] == 3
+            assert report["status"] == "insufficient"
+            with conn.transaction(force_rollback=True):
+                conn.execute(
+                    "UPDATE replay_v1.outcomes SET actual=9 WHERE run_id=%s", (other,)
+                )
+                with pytest.raises(ValueError, match="Outcome mismatch"):
+                    compare_runs(conn, run, other)
+            with conn.transaction(force_rollback=True):
+                conn.execute(
+                    "UPDATE replay_v1.predictions SET day=day+1 WHERE run_id=%s",
+                    (other,),
+                )
+                with pytest.raises(ValueError, match="Unpaired rides"):
+                    compare_runs(conn, run, other)
             # Check each checked-in Grafana query against real PostgreSQL.
             dashboard = json.loads(
                 Path("module05/dashboards/green_replay_v1.json").read_text()

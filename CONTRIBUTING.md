@@ -48,6 +48,8 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make replay-monitoring` | [Green package, three raw files and PostgreSQL](docs/operations/runbooks/replay-quality.md). Scores both March files, joins labels, stores seasonal drift and checks the results. |
 | `make live-replay` | Reconciles the stored replay and drift counts against the same files in a read-only transaction. Set `REPLAY_RUN_ID` when several models share the files. |
 | `make test-replay-db` | Set `REPLAY_TEST_DATABASE_URL` to a disposable PostgreSQL 16 database. Exercises the schema, dashboard queries and retry behavior with synthetic trips and rolls back. |
+| `make test-alerts` | Docker runs the [Prometheus rule tests](infrastructure/observability/objectives.test.yml) without starting the monitoring stack. |
+| `make incident-drill` | Runs a [synthetic rollback](docs/operations/runbooks/reliability.md#rehearse-recovery) with a temporary MLflow registry and loopback API. Keeps logs in `build/incident.*/`. |
 | `make live-observability` | [Local telemetry services and API](docs/operations/runbooks/runtime.md#start-the-local-lab) with a release ID. Traces a prediction and an intentional batch failure, then checks the dashboard queries. |
 | `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
 

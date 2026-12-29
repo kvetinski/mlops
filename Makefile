@@ -10,7 +10,8 @@ SOURCES := ci conftest.py src tests module01 module02 module03 module04 module05
 
 .PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
-        observability-up observability-down live-observability replay-monitoring live-replay test-replay-db
+        observability-up observability-down live-observability replay-monitoring live-replay test-replay-db \
+        incident-drill test-alerts
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -88,3 +89,14 @@ observability-down:
 
 live-observability: setup-batch model
 	$(BATCH)/python -m module05.src.check_runtime
+
+incident-drill: setup-green
+	@env -i PATH="$(PATH)" HOME="$(HOME)" NO_PROXY=localhost,127.0.0.1 \
+		MLFLOW_DISABLE_TELEMETRY=true MLFLOW_DISABLE_AGENT_HINT=1 \
+		MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR=false TAXI_MODEL_NAME=green-incident \
+		$(GREEN)/python -m module05.src.incident
+
+test-alerts:
+	docker run --rm --network none --entrypoint promtool \
+		-v "$(CURDIR)/infrastructure/observability:/etc/prometheus:ro" -w /etc/prometheus \
+		prom/prometheus:v3.5.0 test rules objectives.test.yml

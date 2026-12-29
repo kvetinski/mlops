@@ -176,6 +176,12 @@ def push_result(job: Job, fields: Fields) -> None:
             "Latest completion",
             registry=registry,
         ).set_to_current_time()
+    if "scheduled_for" in fields and "input_lag_days" in fields:
+        Gauge(
+            "taxi_training_input_lag_days",
+            "Worst missing days at month end in the last audited scheduled window",
+            registry=registry,
+        ).set(int(fields["input_lag_days"]))
     if "accepted" in fields:
         Gauge(
             "taxi_training_accepted",

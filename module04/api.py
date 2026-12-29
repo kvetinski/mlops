@@ -45,6 +45,24 @@ TRACKED_ROUTES = {
 }
 METRICS = CollectorRegistry()
 ProcessCollector(registry=METRICS)
+PREDICTION_SLO = Counter(
+    "taxi_prediction_slo",
+    "Eligible POST prediction attempts by service outcome",
+    ["outcome"],
+    registry=METRICS,
+)
+for outcome in ("good", "slow", "error"):
+    PREDICTION_SLO.labels(outcome)
+
+
+def service_outcome(status: int, elapsed: float) -> str | None:
+    if 400 <= status < 500:
+        return None
+    if status != 200:
+        return "error"
+    return "good" if elapsed <= 0.1 else "slow"
+
+
 REQUESTS = Counter(
     "taxi_http_requests",
     "Completed HTTP requests",
@@ -101,10 +119,19 @@ class RequestTelemetry:
 
             try:
                 await self.app(scope, receive, respond)
+            except Exception:
+                status = 500
+                raise
             finally:
                 fields.update(route=route, status=status)
                 REQUESTS.labels(route, str(status)).inc()
-                LATENCY.labels(route).observe(time.perf_counter() - start)
+                elapsed = time.perf_counter() - start
+                LATENCY.labels(route).observe(elapsed)
+                if scope["method"] == "POST" and route in ("/predict", "/v1/predict"):
+                    result = service_outcome(status, elapsed)
+                    if result:
+                        PREDICTION_SLO.labels(result).inc()
+                        fields["service_outcome"] = result
 
 
 class PredictionBodyLimit:

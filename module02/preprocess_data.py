@@ -11,6 +11,7 @@ from sklearn.feature_extraction import DictVectorizer
 from mlops_zoomcamp.green_data import (
     CONTRACT_VERSION,
     DEFAULT_TRAIN_MONTH,
+    PICKUP,
     GreenMonth,
     load_month,
     window,
@@ -38,6 +39,11 @@ def load_splits(
             "month": month,
             "file": path.name,
             "sha256": file_digest(path),
+            "latest_replay_date": (
+                data.replay[PICKUP].max().date().isoformat()
+                if not data.replay.empty
+                else None
+            ),
             **data.counts(),
         }
     return months, audit

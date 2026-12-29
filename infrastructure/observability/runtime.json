@@ -6,7 +6,7 @@
     "runtime"
   ],
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
   "timezone": "utc",
   "refresh": "5s",
   "time": {
@@ -470,6 +470,98 @@
         "defaults": {
           "unit": "bytes",
           "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Prediction budget remaining (1h)",
+      "description": "Share of the hourly 1% allowance remaining. A negative value signals overspend. No attempts leave a gap.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taxi-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "taxi-prometheus"
+          },
+          "expr": "taxi:prediction_budget:remaining",
+          "legendFormat": "Remaining",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Scheduled input lag",
+      "description": "Largest gap to month end across the last audited training window. Check scheduled completions for missing runs.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taxi-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "taxi-prometheus"
+          },
+          "expr": "taxi_training_input_lag_days{job=\"green-training\"}",
+          "legendFormat": "Missing days",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },

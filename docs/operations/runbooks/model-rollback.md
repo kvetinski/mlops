@@ -48,6 +48,8 @@ Confirm `champion=2` and `previous=1`. Record the evaluation run ID, then comple
 
 ## Restore the previous champion
 
+For a quality incident, [compare paired replay outcomes by route](reliability.md#compare-two-models). Save the served version, fingerprint, impacted segment and both replay IDs. The [rollback drill](../incidents/unseen-route-regression.md) shows how to verify recovery after the alias changes.
+
 If the promoted version fails, inspect status first. With `champion=2` and `previous=1`, restore the prior version with these commands.
 
 ```bash

@@ -10,6 +10,8 @@ Reproducible, local monitoring of NYC Green Taxi trip data using **Evidently**, 
 
 Follow the [replay quality runbook](../docs/operations/runbooks/replay-quality.md) to run `make replay-monitoring`. The [Green scorer](src/replay.py) scores completed trips with the packaged pipeline. The [seasonal collector](src/seasonal.py) computes daily PSI in the monitoring environment. A separate [Grafana dashboard](dashboards/green_replay_v1.json) reads the [versioned PostgreSQL schema](sql/replay_v1.sql). `make live-replay` checks existing measurements without changing them.
 
+To compare two releases on identical trips, use the [segment comparison](../docs/operations/runbooks/reliability.md#compare-two-models). The [incident drill](../docs/operations/incidents/unseen-route-regression.md) demonstrates a regression that an overall score hides.
+
 ### Replay results
 
 The local course model `models:/nyc-green-taxi-rf/2`, fingerprint `a0ccad772c49…`, scored 54,410 March 2024 rides. **96.76%** used a route in the fitted encoder. With simulated delivery 24 hours after drop-off, 1,424 outcomes were still pending at midnight on April 1. By April 3, 53,258 outcomes had valid durations and 1,152 fell outside the [duration contract](../docs/governance/data-contracts.md#delayed-replay-outcomes).

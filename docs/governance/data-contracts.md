@@ -14,6 +14,8 @@ The `green-v1` contract applies to [Green Taxi preprocessing](../../src/mlops_zo
 
 **File checks.** Column names must be unique. Both timestamps must be timezone-naive datetimes. Both zone columns and the distance column must be real numeric types. Boolean columns fail. Extra fields do not enter the feature vectors. Missing files, incompatible schemas or any split with zero eligible replay rows stop preprocessing before fitting.
 
+**Scheduled coverage.** Each split records the latest eligible local pickup date in `latest_replay_date`. [Scheduled training](../../module03/README.md#schedule-monthly-training) requires the last calendar day of each month. This catches missing month ends. It cannot detect gaps earlier in the month or a partially delivered final day.
+
 **Row checks.** A rejected row can fail several rules. Each rule counts violations on the raw partition. Use `excluded_from_pickup` or `excluded_from_replay` for distinct exclusion counts.
 
 | Required column | Labeled pickup cohort | Additional replay requirements |

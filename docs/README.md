@@ -21,6 +21,7 @@
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |
 | Trace a slow request or a failed job to its release | [Runtime dashboard, logs and traces](operations/runbooks/runtime.md) |
+| Check error budgets or investigate a regression | [Reliability runbook](operations/runbooks/reliability.md) · [Incident timeline and postmortem](operations/incidents/unseen-route-regression.md) |
 | Investigate a drift flag or missing labels | [Replay quality runbook](operations/runbooks/replay-quality.md) · [Seasonal comparisons and segment error](../module05/README.md#replay-results) |
 
 An architecture decision record (ADR) explains a choice and when to reconsider it. Experiments preserve measurements and their limits. The module guides below contain the commands for each workload.

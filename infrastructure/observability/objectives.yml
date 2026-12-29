@@ -1,0 +1,32 @@
+groups:
+  - name: taxi-reliability
+    rules:
+      - record: taxi:prediction_attempts:increase1h
+        expr: sum(increase(taxi_prediction_slo_total{job="taxi-api"}[1h]))
+      - record: taxi:prediction_bad:increase1h
+        expr: sum(increase(taxi_prediction_slo_total{job="taxi-api",outcome=~"slow|error"}[1h]))
+      - record: taxi:prediction_budget:remaining
+        expr: 1 - taxi:prediction_bad:increase1h / (0.01 * (taxi:prediction_attempts:increase1h > 0))
+      - alert: TaxiPredictionBudgetExceeded
+        expr: taxi:prediction_budget:remaining < 0 and taxi:prediction_attempts:increase1h >= 100
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Over 1% of prediction attempts failed or exceeded 100 ms in the past hour.
+          runbook: docs/operations/runbooks/reliability.md
+      - alert: TaxiApiUnavailable
+        expr: up{job="taxi-api"} == 0 or absent(up{job="taxi-api"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus cannot reach the replay API.
+          runbook: docs/operations/runbooks/reliability.md
+      - alert: TaxiTrainingInputStale
+        expr: taxi_training_input_lag_days{job="green-training"} > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Scheduled training saw a truncated month. Restore the input and retry.
+          runbook: docs/operations/runbooks/reliability.md

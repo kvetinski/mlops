@@ -11,6 +11,7 @@ services:
       - --storage.tsdb.retention.size=256MB
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./objectives.yml:/etc/prometheus/objectives.yml:ro
       - metrics:/prometheus
   pushgateway:
     image: prom/pushgateway:v1.11.1

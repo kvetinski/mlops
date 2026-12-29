@@ -77,6 +77,8 @@ def test_trace_headers_and_prediction_metrics():
         metrics = response.read().decode()
     assert 'taxi_http_requests_total{route="/v1/predict",status="200"}' in metrics
     assert "taxi_http_request_duration_seconds_bucket{" in metrics
+    for outcome in ("good", "slow", "error"):
+        assert f'taxi_prediction_slo_total{{outcome="{outcome}"}}' in metrics
     assert "process_cpu_seconds_total" in metrics
     assert not any(value in metrics for value in (correlation, trace_id, prediction_id))
 

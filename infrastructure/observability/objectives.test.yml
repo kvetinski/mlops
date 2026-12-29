@@ -1,0 +1,83 @@
+rule_files:
+  - objectives.yml
+evaluation_interval: 15s
+tests:
+  - name: Exactly one percent uses the budget without exceeding it
+    interval: 15s
+    input_series:
+      - series: 'up{job="taxi-api"}'
+        values: '1x244'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="good"}'
+        values: '0+99x244'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="slow"}'
+        values: '0+1x244'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: TaxiPredictionBudgetExceeded
+        exp_alerts: []
+  - name: Slow and failed responses both consume budget
+    interval: 15s
+    input_series:
+      - series: 'up{job="taxi-api"}'
+        values: '1x244'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="good"}'
+        values: '0+98x244'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="slow"}'
+        values: '0+1x244'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="error"}'
+        values: '0+1x244'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: TaxiPredictionBudgetExceeded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Over 1% of prediction attempts failed or exceeded 100 ms in the past hour.
+              runbook: docs/operations/runbooks/reliability.md
+  - name: Lost scrape and stale partition
+    interval: 15s
+    input_series:
+      - series: 'up{job="taxi-api"}'
+        values: '0x8'
+      - series: 'taxi_training_input_lag_days{job="green-training"}'
+        values: '1x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: TaxiApiUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: taxi-api
+              severity: critical
+            exp_annotations:
+              summary: Prometheus cannot reach the replay API.
+              runbook: docs/operations/runbooks/reliability.md
+      - eval_time: 2m
+        alertname: TaxiTrainingInputStale
+        exp_alerts:
+          - exp_labels:
+              job: green-training
+              severity: warning
+            exp_annotations:
+              summary: Scheduled training saw a truncated month. Restore the input and retry.
+              runbook: docs/operations/runbooks/reliability.md
+  - name: Low traffic stays below the warning threshold even with errors
+    interval: 15s
+    input_series:
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="error"}'
+        values: '0+1x16'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: TaxiPredictionBudgetExceeded
+        exp_alerts: []
+  - name: No requests means no measured budget
+    interval: 15s
+    input_series:
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="good"}'
+        values: '0x8'
+      - series: 'taxi_prediction_slo_total{job="taxi-api",outcome="slow"}'
+        values: '0x8'
+    promql_expr_test:
+      - expr: taxi:prediction_budget:remaining
+        eval_time: 2m
+        exp_samples: []

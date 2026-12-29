@@ -68,6 +68,45 @@ def test_schedule_uses_planned_time_and_delivery_lag(monkeypatch, capsys):
     assert event["error_type"] == "FileNotFoundError"
 
 
+def test_stale_schedule_blocks_training_even_on_reuse(tmp_path, monkeypatch, capsys):
+    slot = datetime(2024, 3, 1, 6, tzinfo=UTC)
+    inputs = {"periods": window("2023-12"), "pipeline_fingerprint": "test"}
+    splits = {
+        "train": {"latest_replay_date": "2023-12-31"},
+        "val": {"latest_replay_date": "2024-01-31"},
+        "test": {"latest_replay_date": "2024-02-28"},
+    }
+    prepare = Mock(return_value={"data_audit": {"splits": splits}})
+    run = Mock(
+        return_value={"run_id": "reuse", "accepted": False, "reused_model": True}
+    )
+    monkeypatch.setattr(
+        pipeline, "flow_run", SimpleNamespace(id="test", scheduled_start_time=slot)
+    )
+    monkeypatch.setattr(pipeline, "LOCK_DIR", tmp_path)
+    monkeypatch.setattr(pipeline, "OUTPUT_ROOT", tmp_path)
+    monkeypatch.setattr(pipeline, "input_manifest", Mock(return_value=inputs))
+    monkeypatch.setattr(pipeline, "check_mlflow_availability", Mock())
+    monkeypatch.setattr(pipeline, "prepare_partition", prepare)
+    monkeypatch.setattr(pipeline, "run_partition", run)
+
+    with pytest.raises(ValueError, match="Stale"):
+        pipeline.training_pipeline.fn(train_month=None, register=True)
+    run.assert_not_called()
+    event = json.loads(capsys.readouterr().err)
+    assert event["failed_stage"] == "input_freshness"
+    assert event["scheduled_for"] == slot.isoformat()
+    assert event["input_lag_days"] == 1 and event["lag_months"] == 0
+
+    pipeline.training_pipeline.fn(train_month="2023-12")
+    assert "scheduled_for" not in json.loads(capsys.readouterr().err)
+    splits["test"]["latest_replay_date"] = "2024-02-29"
+    pipeline.training_pipeline.fn(train_month=None)
+    event = json.loads(capsys.readouterr().err)
+    assert event["input_lag_days"] == 0 and event["outcome"] == "succeeded"
+    assert run.call_count == 2
+
+
 def test_backfill_reports_failed_month_and_finishes_others(monkeypatch):
     seen = []
 

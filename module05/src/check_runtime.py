@@ -161,6 +161,16 @@ def main():
     if os.getenv("TAXI_RELEASE", "local") == "local":
         raise SystemExit("Set TAXI_RELEASE to the tested revision or image digest")
     dashboard = get(GRAFANA + "/api/dashboards/uid/taxi-runtime")["dashboard"]
+    groups = get(PROMETHEUS + "/api/v1/rules")["data"]["groups"]
+    rules = {
+        r["name"] for g in groups if g["name"] == "taxi-reliability" for r in g["rules"]
+    }
+    assert {
+        "taxi:prediction_budget:remaining",
+        "TaxiPredictionBudgetExceeded",
+        "TaxiApiUnavailable",
+        "TaxiTrainingInputStale",
+    } <= rules, "Check the Prometheus rule mount"
     for uid in ("taxi-prometheus", "taxi-jaeger"):
         assert get(f"{GRAFANA}/api/datasources/uid/{uid}/health")["status"] == "OK"
     api_check()
@@ -170,6 +180,10 @@ def main():
     for status in (200, 422):
         expr = f'taxi_http_requests_total{{route="/v1/predict",status="{status}"}} > 0'
         wait_for(lambda: query(expr), expr)
+    wait_for(
+        lambda: query('sum(taxi_prediction_slo_total{job="taxi-api"}) > 0'),
+        "prediction attempts",
+    )
     for metric in ("process_cpu_seconds_total", "process_resident_memory_bytes"):
         assert query(metric + '{job="taxi-api"}')
     assert dashboard["panels"], "No runtime panels found"

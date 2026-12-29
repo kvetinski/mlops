@@ -142,14 +142,19 @@ def test_job_post_preserves_last_success_and_separates_quality(monkeypatch):
     monkeypatch.setenv("TAXI_PUSHGATEWAY", "http://localhost:9091")
     monkeypatch.setattr(telemetry, "pushadd_to_gateway", receive)
     with telemetry.observe_job("green-training") as event:
-        event["accepted"] = False
+        event.update(
+            accepted=False, scheduled_for="2024-03-01T06:00:00Z", input_lag_days=0
+        )
     with pytest.raises(OSError):
-        with telemetry.observe_job("green-training"):
+        with telemetry.observe_job("green-training") as event:
+            event.update(scheduled_for="2024-04-01T06:00:00Z", input_lag_days=1)
             raise OSError
     assert observed[0][0] == observed[1][0] == "green-training"
     success, failed = observed[0][1], observed[1][1]
     assert success["taxi_job_success"] == 1
     assert success["taxi_training_accepted"] == 0
+    assert success["taxi_training_input_lag_days"] == 0
+    assert failed["taxi_training_input_lag_days"] == 1
     assert success["taxi_job_last_success_timestamp_seconds"] > 0
     assert failed["taxi_job_success"] == 0
     assert "taxi_job_last_success_timestamp_seconds" not in failed

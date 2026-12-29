@@ -56,7 +56,8 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 - [Version the whole replay pipeline](docs/decisions/003-model-packaging.md). Each registered version carries its fitted encoder, estimator, feature logic and input contract.
 - [Promote or roll back a model](docs/operations/runbooks/model-rollback.md). Compare versions on identical trips, update the registry alias, then package and restart the service.
 - [Release a batch image](docs/operations/runbooks/batch-release.md). Run the API and LocalStack checks locally. Follow the tested image from its dependency inventory through approval and registry promotion.
-- [Recover a failed pipeline](docs/operations/runbooks/pipeline-failure.md). Prefect [backfills monthly windows](module03/README.md#backfill-a-range) and reuses verified outputs, logged models and versions on one host. Model changes require manual packaging and restart. The project has no service-level objectives.
+- [Recover a failed pipeline](docs/operations/runbooks/pipeline-failure.md). Prefect [backfills monthly windows](module03/README.md#backfill-a-range) and reuses verified outputs, logged models and versions on one host.
+- [Check service and freshness budgets](docs/operations/runbooks/reliability.md). Run `make incident-drill` to reproduce a [rollback after unseen-route error increased](docs/operations/incidents/unseen-route-regression.md) even as overall error fell. The objectives are local exercise targets.
 
 ## Documentation and background
 
