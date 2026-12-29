@@ -15,6 +15,7 @@ Define dependency groups and incompatible combinations in [pyproject.toml](../..
 | Green training and API | `green` includes `api`. The [service image](../../module04/Dockerfile) installs only `api`. | Keep training and serving on scikit-learn 1.6.1 without installing Prefect in the serving image. |
 | Yellow batch | `batch` pins 1.5.0 and includes boto3 in the [image](../../module06/Dockerfile.batch). | Reproduce the supplied model and exercise S3 I/O inside the container. |
 | Monitoring | `monitoring` includes Evidently and the PostgreSQL driver. | Run drift analysis independently of the model runtimes. |
+| Local platform | The [tracking image](../../infrastructure/platform/Dockerfile) installs only `platform` with MLflow, psycopg and boto3. | Keep server dependencies inside the lab while reusing the project lock. |
 
 The Yellow Taxi baseline notebook fits a new learner in `notebook-green`. The batch notebook loads a saved model in `notebook-batch`. The artifact being loaded determines compatibility.
 

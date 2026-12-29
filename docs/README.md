@@ -18,6 +18,7 @@
 | Interpret the latency and throughput measurements | [HTTP inference benchmarks](experiments/inference-benchmarks.md) |
 | Run an inclusive backfill or schedule a rolling window | [Backfill](../module03/README.md#backfill-a-range) · [Scheduling](../module03/README.md#schedule-monthly-training) |
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
+| Bootstrap, size or tear down the local Kubernetes platform | [Platform runbook](operations/runbooks/local-platform.md) · [Cluster boundaries](architecture/overview.md#local-kubernetes-platform) |
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |
 | Trace a slow request or a failed job to its release | [Runtime dashboard, logs and traces](operations/runbooks/runtime.md) |

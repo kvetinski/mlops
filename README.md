@@ -51,6 +51,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 
 ## Engineering decisions and operating limits
 
+- [Run the local Kubernetes platform](docs/operations/runbooks/local-platform.md). Start a single-node kind cluster, verify MLflow metadata and artifacts, inspect service probes in Grafana and tear down the lab. The existing module commands still work independently.
 - [Separate forecasts from replay](docs/decisions/001-prediction-time-contract.md). A release decision needs an evaluation population and features that match the intended request.
 - [Isolate model runtimes](docs/decisions/002-environment-isolation.md). The training and batch models use different scikit-learn versions under one dependency lock.
 - [Version the whole replay pipeline](docs/decisions/003-model-packaging.md). Each registered version carries its fitted encoder, estimator, feature logic and input contract.

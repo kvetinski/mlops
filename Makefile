@@ -6,12 +6,12 @@ GREEN := .venvs/green/bin
 BATCH := .venvs/batch/bin
 MONITORING := .venvs/monitoring/bin
 GROUPS := green monitoring batch
-SOURCES := ci conftest.py src tests module01 module02 module03 module04 module05 module06
+SOURCES := ci conftest.py infrastructure/platform src tests module01 module02 module03 module04 module05 module06
 
 .PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
         observability-up observability-down live-observability replay-monitoring live-replay test-replay-db \
-        incident-drill test-alerts
+        incident-drill test-alerts platform-tools platform-up platform-verify platform-down
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -100,3 +100,9 @@ test-alerts:
 	docker run --rm --network none --entrypoint promtool \
 		-v "$(CURDIR)/infrastructure/observability:/etc/prometheus:ro" -w /etc/prometheus \
 		prom/prometheus:v3.5.0 test rules objectives.test.yml
+
+platform-tools:
+	bash infrastructure/platform/tools.sh
+
+platform-up platform-verify platform-down: platform-tools
+	bash infrastructure/platform/platform.sh $(@:platform-%=%)

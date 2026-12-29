@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: taxi-observability
+spec:
+  selector: {app: prometheus}
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: taxi-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: prometheus}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {fsGroup: 65534}
+      volumes:
+        - name: config
+          configMap: {name: scraping}
+        - name: metrics
+          emptyDir: {sizeLimit: 512Mi}
+      containers:
+        - name: prometheus
+          image: localhost:5001/taxi/prometheus
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 9090}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=6h
+            - --storage.tsdb.retention.size=256MB
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: metrics, mountPath: /prometheus}

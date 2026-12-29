@@ -1,0 +1,42 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-check
+  namespace: taxi-platform
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 150
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      volumes:
+        - name: script
+          configMap: {name: platform-check}
+      containers:
+        - name: check
+          image: localhost:5001/taxi/mlflow
+          imagePullPolicy: Always
+          command: [python, /check/verify.py]
+          volumeMounts:
+            - {name: script, mountPath: /check, readOnly: true}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 750m, memory: 768Mi}
+          env:
+            - {name: MLFLOW_HTTP_REQUEST_TIMEOUT, value: "5"}
+            - {name: MLFLOW_HTTP_REQUEST_MAX_RETRIES, value: "1"}
+            - {name: MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR, value: "false"}
+            - {name: MLFLOW_ENABLE_PROXY_MULTIPART_DOWNLOAD, value: "false"}
+            - {name: MLFLOW_ENABLE_PROXY_MULTIPART_UPLOAD, value: "false"}
+            - {name: MLFLOW_S3_ENDPOINT_URL, value: "http://minio:9000"}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - {name: AWS_ACCESS_KEY_ID, value: taxi-local}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: objects, key: password}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: database, key: password}

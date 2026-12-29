@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow
+  namespace: taxi-platform
+spec:
+  selector: {app: mlflow}
+  ports:
+    - port: 5000
+      targetPort: 5000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow
+  namespace: taxi-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mlflow}
+  template:
+    metadata:
+      labels: {app: mlflow}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      initContainers:
+        - name: create-bucket
+          image: localhost:5001/taxi/mlflow
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          env:
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - {name: AWS_ACCESS_KEY_ID, value: taxi-local}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: objects, key: password}
+          command: [python, -c]
+          args:
+            - |
+              import socket
+              import time
+              import urllib.request
+              import boto3
+              for attempt in range(60):
+                  try:
+                      with socket.create_connection(("postgres", 5432), timeout=2):
+                          pass
+                      with urllib.request.urlopen("http://minio:9000/minio/health/ready", timeout=2):
+                          break
+                  except OSError:
+                      if attempt == 59:
+                          raise
+                      time.sleep(2)
+              s3 = boto3.client("s3", endpoint_url="http://minio:9000")
+              if "taxi-artifacts" not in {b["Name"] for b in s3.list_buckets()["Buckets"]}:
+                  s3.create_bucket(Bucket="taxi-artifacts")
+      containers:
+        - name: mlflow
+          image: localhost:5001/taxi/mlflow
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 5000}]
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: 1500m, memory: 1536Mi}
+          readinessProbe:
+            httpGet: {path: /health, port: 5000, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          args:
+            - --host=0.0.0.0
+            - --port=5000
+            - --workers=1
+            - --allowed-hosts=localhost,localhost:*,127.0.0.1:*,mlflow:5000,mlflow.taxi-platform.svc:5000,mlflow.taxi-platform.svc.cluster.local:5000
+            - --serve-artifacts
+            - --artifacts-destination=s3://taxi-artifacts/tracking
+          env:
+            - {name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION, value: "false"}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: database, key: password}
+            - name: MLFLOW_BACKEND_STORE_URI
+              value: postgresql+psycopg://mlflow:$(DATABASE_PASSWORD)@postgres:5432/mlflow
+            - {name: MLFLOW_S3_ENDPOINT_URL, value: "http://minio:9000"}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - {name: AWS_ACCESS_KEY_ID, value: taxi-local}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: objects, key: password}

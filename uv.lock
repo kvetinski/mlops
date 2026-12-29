@@ -2,9 +2,9 @@ version = 1
 revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
-    "sys_platform == 'win32' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green'",
-    "sys_platform == 'emscripten' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green'",
-    "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green'",
+    "sys_platform == 'win32' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green' and extra != 'group-14-mlops-zoomcamp-platform'",
+    "sys_platform == 'emscripten' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green' and extra != 'group-14-mlops-zoomcamp-platform'",
+    "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' and extra != 'group-14-mlops-zoomcamp-green' and extra != 'group-14-mlops-zoomcamp-platform'",
     "extra == 'group-14-mlops-zoomcamp-api' and extra != 'group-14-mlops-zoomcamp-batch'",
     "extra != 'group-14-mlops-zoomcamp-api' and extra != 'group-14-mlops-zoomcamp-batch'",
 ]
@@ -14,6 +14,9 @@ conflicts = [[
 ], [
     { package = "mlops-zoomcamp", group = "batch" },
     { package = "mlops-zoomcamp", group = "green" },
+], [
+    { package = "mlops-zoomcamp", group = "batch" },
+    { package = "mlops-zoomcamp", group = "platform" },
 ]]
 
 [manifest]
@@ -549,7 +552,7 @@ name = "contourpy"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/83/5a/a55177dd22553a277388e8a1b3220e92de91bacb28356cdc73caa240121d/contourpy-1.4.0.tar.gz", hash = "sha256:20156f5a1ac4f8ce02656e39a61e82164a3d359796dc8026f75b062783d500e1", size = 13323726, upload-time = "2026-09-11T19:05:05.808Z" }
@@ -589,7 +592,7 @@ name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "(platform_python_implementation != 'PyPy' and extra != 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-batch' and extra == 'group-14-mlops-zoomcamp-green')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy' and extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and (extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz", hash = "sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5", size = 880623, upload-time = "2026-09-30T15:30:04.884Z" }
 wheels = [
@@ -644,7 +647,7 @@ resolution-markers = [
     "sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "cffi", marker = "(platform_python_implementation != 'PyPy' or extra == 'group-14-mlops-zoomcamp-api') and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "cffi", marker = "(platform_python_implementation != 'PyPy' or extra == 'group-14-mlops-zoomcamp-api') and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and (extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz", hash = "sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483", size = 909613, upload-time = "2026-12-04T04:10:42.507Z" }
 wheels = [
@@ -842,7 +845,7 @@ version = "0.7.23"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
-    { name = "cryptography", version = "50.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "cryptography", version = "50.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "cryptography", version = "51.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "deprecation" },
     { name = "dynaconf" },
@@ -850,10 +853,10 @@ dependencies = [
     { name = "iterative-telemetry" },
     { name = "litestar" },
     { name = "nltk" },
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "opentelemetry-proto" },
-    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, extra = ["parquet"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, extra = ["parquet"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pandas", version = "3.1.2", source = { registry = "https://pypi.org/simple" }, extra = ["parquet"], marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "plotly" },
     { name = "pydantic" },
@@ -861,7 +864,7 @@ dependencies = [
     { name = "requests" },
     { name = "rich" },
     { name = "scikit-learn", version = "1.5.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
-    { name = "scikit-learn", version = "1.6.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "scikit-learn", version = "1.6.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "scipy" },
     { name = "statsmodels" },
     { name = "typer" },
@@ -869,7 +872,7 @@ dependencies = [
     { name = "ujson" },
     { name = "urllib3" },
     { name = "uuid6" },
-    { name = "uvicorn", version = "0.54.0", source = { registry = "https://pypi.org/simple" }, extra = ["standard"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "uvicorn", version = "0.54.0", source = { registry = "https://pypi.org/simple" }, extra = ["standard"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "uvicorn", version = "0.58.0", source = { registry = "https://pypi.org/simple" }, extra = ["standard"], marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "watchdog" },
 ]
@@ -1001,9 +1004,9 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "interface-meta" },
     { name = "narwhals" },
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
-    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pandas", version = "3.1.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "scipy" },
     { name = "typing-extensions" },
@@ -1974,7 +1977,7 @@ dependencies = [
     { name = "cycler" },
     { name = "fonttools" },
     { name = "kiwisolver" },
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "packaging" },
     { name = "pillow" },
@@ -2157,7 +2160,7 @@ green = [
     { name = "pandas-stubs" },
     { name = "prefect" },
     { name = "prometheus-client" },
-    { name = "psycopg", extra = ["binary"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "psycopg", extra = ["binary"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" } },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -2170,16 +2173,22 @@ green = [
 ]
 monitoring = [
     { name = "evidently" },
-    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pandas", version = "3.1.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "psycopg", extra = ["binary"] },
-    { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pyarrow", version = "27.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
 ]
 notebook = [
     { name = "ipykernel" },
     { name = "jupyterlab" },
     { name = "matplotlib" },
+]
+platform = [
+    { name = "boto3" },
+    { name = "mlflow" },
+    { name = "psycopg", extra = ["binary"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "sqlalchemy" },
 ]
 telemetry = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
@@ -2258,6 +2267,12 @@ notebook = [
     { name = "ipykernel" },
     { name = "jupyterlab", specifier = ">=4" },
     { name = "matplotlib" },
+]
+platform = [
+    { name = "boto3" },
+    { name = "mlflow", specifier = "==3.17.2" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
 ]
 telemetry = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
@@ -2665,10 +2680,10 @@ name = "pandas"
 version = "2.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "python-dateutil", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "pytz", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "tzdata", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "python-dateutil" },
+    { name = "pytz" },
+    { name = "tzdata" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9c/d6/9f8431bacc2e19dca897724cd097b1bb224a6ad5433784a44b587c7c13af/pandas-2.2.3.tar.gz", hash = "sha256:4f18ba62b61d7e192368b84517265a99b4d7ee8912f8708660fb4a366cc82667", size = 4399213, upload-time = "2024-09-20T13:10:04.827Z" }
 wheels = [
@@ -2683,7 +2698,7 @@ wheels = [
 
 [package.optional-dependencies]
 parquet = [
-    { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pyarrow", version = "19.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
 ]
 
 [[package]]
@@ -2698,7 +2713,7 @@ resolution-markers = [
 dependencies = [
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "python-dateutil", marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
-    { name = "tzdata", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'group-14-mlops-zoomcamp-api') and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "tzdata", marker = "(sys_platform == 'emscripten' or sys_platform == 'win32' or extra == 'group-14-mlops-zoomcamp-api') and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and (extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8e/1c/c72c50f6da0283a55096f004c67ecf8f4523eae4dc97fe2b124332ba58f6/pandas-3.1.2.tar.gz", hash = "sha256:66c6613dbc2b5e47c1e716d8b74e78849e19ec8ef61b60d4752e725bf61e758b", size = 5939817, upload-time = "2026-11-30T17:15:19.293Z" }
 wheels = [
@@ -2763,7 +2778,7 @@ name = "patsy"
 version = "1.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "packaging" },
 ]
@@ -2915,7 +2930,7 @@ dependencies = [
     { name = "graphviz" },
     { name = "griffe" },
     { name = "httpcore" },
-    { name = "httpx", extra = ["http2"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "httpx", extra = ["http2"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "humanize" },
     { name = "jinja2" },
     { name = "jinja2-humanize-extension" },
@@ -2944,7 +2959,7 @@ dependencies = [
     { name = "ruamel-yaml-clib", marker = "platform_python_implementation == 'CPython'" },
     { name = "semver" },
     { name = "sniffio" },
-    { name = "sqlalchemy", extra = ["asyncio"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "sqlalchemy", extra = ["asyncio"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "starlette" },
     { name = "toml" },
     { name = "typing-extensions" },
@@ -3269,7 +3284,7 @@ dependencies = [
     { name = "cronsim" },
     { name = "opentelemetry-api" },
     { name = "prometheus-client" },
-    { name = "py-key-value-aio", extra = ["memory", "redis"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "py-key-value-aio", extra = ["memory", "redis"], marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "python-json-logger" },
     { name = "redis" },
     { name = "rich" },
@@ -3726,10 +3741,10 @@ name = "scikit-learn"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "joblib", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "scipy", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "threadpoolctl", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "joblib" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "scipy" },
+    { name = "threadpoolctl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/a5/4ae3b3a0755f7b35a280ac90b28817d1f380318973cff14075ab41ef50d9/scikit_learn-1.6.1.tar.gz", hash = "sha256:b4fc2525eca2c69a59260f583c56a7557c6ccdf8deafdba6e060f94c1c59738e", size = 7068312, upload-time = "2025-01-10T08:07:55.348Z" }
 wheels = [
@@ -3745,7 +3760,7 @@ name = "scipy"
 version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
@@ -3908,10 +3923,10 @@ version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "formulaic" },
-    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "numpy", version = "2.1.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "packaging" },
-    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "pandas", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
     { name = "pandas", version = "3.1.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "patsy" },
     { name = "scipy" },
@@ -4211,8 +4226,8 @@ name = "uvicorn"
 version = "0.54.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "h11", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "click" },
+    { name = "h11" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
 wheels = [
@@ -4221,12 +4236,12 @@ wheels = [
 
 [package.optional-dependencies]
 standard = [
-    { name = "httptools", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "python-dotenv", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "pyyaml", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' and extra != 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-batch' and extra == 'group-14-mlops-zoomcamp-green')" },
-    { name = "watchfiles", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
-    { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green'" },
+    { name = "httptools", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "python-dotenv", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "pyyaml", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "uvloop", marker = "platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' and extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and (extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform')" },
+    { name = "watchfiles", marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
+    { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-api' or extra != 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform'" },
 ]
 
 [[package]]
@@ -4252,7 +4267,7 @@ standard = [
     { name = "httptools", marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "python-dotenv", marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "pyyaml", marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' and extra == 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch') or (extra == 'group-14-mlops-zoomcamp-batch' and extra == 'group-14-mlops-zoomcamp-green')" },
+    { name = "uvloop", marker = "platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-api' and extra == 'group-14-mlops-zoomcamp-batch' or extra == 'group-14-mlops-zoomcamp-batch' and (extra == 'group-14-mlops-zoomcamp-green' or extra == 'group-14-mlops-zoomcamp-platform')" },
     { name = "watchfiles", marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
     { name = "websockets", version = "17.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-14-mlops-zoomcamp-batch'" },
 ]

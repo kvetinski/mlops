@@ -49,6 +49,12 @@ api = [
     "scikit-learn==1.6.1",
     "scipy==1.18.1",
 ]
+platform = [
+    "mlflow==3.17.2",
+    "boto3",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2.0,<2.1",
+]
 notebook = ["jupyterlab>=4", "matplotlib", "ipykernel"]
 monitoring = [
     "evidently==0.7.23",
@@ -69,6 +75,7 @@ batch = [
 conflicts = [
     [{group = "api"}, {group = "batch"}],
     [{group = "green"}, {group = "batch"}],
+    [{group = "platform"}, {group = "batch"}],
 ]
 constraint-dependencies = ["python-dateutil<3"]
 

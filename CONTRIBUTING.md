@@ -42,6 +42,9 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | Command | Prerequisites and effects |
 | --- | --- |
 | `make compare-features` | [Three Green files](module02/README.md#running-locally). Writes a local JSON report. Requires no server. |
+| `make platform-up` | [Linux amd64 and local Docker](docs/operations/runbooks/local-platform.md). Downloads pinned clients, starts a private kind lab and pushes six images to its local registry. |
+| `make platform-verify` | Checks deployment health, the dashboard queries, the prior verification run and a new MLflow artifact in PostgreSQL and MinIO. |
+| `make platform-down` | Deletes the lab cluster, its volumes, generated credentials and the local registry. Cached clients and Docker images remain. |
 | `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |
 | `make live-api` | [Packaged service](module04/README.md#testing) on loopback port 8001 or `TAXI_API_URL`. Set `TAXI_EXPECTED_MINUTES` from the selected model's direct prediction. |
 | `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |

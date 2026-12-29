@@ -30,6 +30,37 @@ flowchart TD
 
 The API, Prefect training flow and Yellow scoring and verification jobs emit [JSON completion events](../../src/mlops_zoomcamp/telemetry.py). Prometheus scrapes the API directly and collects the last reported result of each short-lived job from Pushgateway. Jaeger receives OpenTelemetry traces over HTTP. Grafana queries both services. The [runtime runbook](../operations/runbooks/runtime.md) explains how to identify the release behind an event and check for missing reports. Trace and job metric exports are optional.
 
+## Local Kubernetes platform
+
+The optional [kind lab](../operations/runbooks/local-platform.md) provides shared tracking and monitoring services. Existing course workflows use their original endpoints unless you explicitly select the lab. The kind node pulls digest-pinned images through a loopback registry. The [registry setup](../../infrastructure/platform/cluster.sh) follows the [kind local registry pattern](https://kind.sigs.k8s.io/docs/user/local-registry/).
+
+```mermaid
+flowchart LR
+    Build[Docker on host] --> Images[Local image registry]
+    Images --> Node[kind node]
+    subgraph taxi-platform
+        Check[Verification Job] --> Tracker[MLflow]
+        Tracker --> DB[(PostgreSQL)]
+        Tracker --> Store[(MinIO)]
+        Check -->|Check metadata| DB
+        Check -->|Compare bytes| Store
+    end
+    subgraph taxi-observability
+        Grafana --> Prometheus
+        Prometheus --> Probes[Blackbox exporter]
+    end
+    Probes --> Tracker
+    Probes --> Store
+    Probes --> DB
+    Probes --> Grafana
+    Check --> Grafana
+    Check --> Prometheus
+```
+
+MLflow proxies artifact transfers so a client using the tracking URI can upload and retrieve artifacts without MinIO credentials. The verification Job also checks database rows and object bytes independently. The two stateful services have separate persistent volumes and use single replicas with replacement updates. Deleting the node destroys both volumes. Dashboard configuration comes from Git and metrics history is temporary.
+
+The empty `taxi-green` and `taxi-yellow` namespaces separate future workload resources from the shared namespaces. Network access between namespaces remains open. This cluster assumes one trusted developer and disposable data.
+
 ## Independent workflows
 
 | Workflow | Boundary | Consequence |

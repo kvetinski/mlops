@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - postgres.yaml
+  - minio.yaml
+  - mlflow.yaml
+  - blackbox.yaml
+  - prometheus.yaml
+  - grafana.yaml
+configMapGenerator:
+  - name: scraping
+    namespace: taxi-observability
+    files: [prometheus.yml]
+  - name: grafana-setup
+    namespace: taxi-observability
+    files: [datasources.yaml, dashboards.yaml, platform.json]
