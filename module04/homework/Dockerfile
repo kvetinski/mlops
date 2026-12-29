@@ -9,6 +9,8 @@ RUN python -m pip install --no-cache-dir \
     pandas==2.2.3 \
     pyarrow==17.0.0
 
-COPY score.py /app/score.py
+# Use the repository root as build context with Dockerfile.dockerignore.
+COPY src/mlops_zoomcamp/__init__.py src/mlops_zoomcamp/trips.py src/mlops_zoomcamp/yellow_batch.py /app/mlops_zoomcamp/
+COPY module04/homework/score.py /app/score.py
 
 ENTRYPOINT ["python", "/app/score.py"]

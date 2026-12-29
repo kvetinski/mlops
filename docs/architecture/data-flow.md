@@ -34,16 +34,16 @@ Within the selected MLflow experiment, `partition_key` combines the model name w
 
 ## Trace a served model
 
-1. Read `GET /health` from the [API](../../module04/README.md#api-contract). The URI identifies the packaged model name and version. Find that version's **source run** in MLflow. For a reused version, the newest flow can refer to an earlier source run.
+1. Keep `prediction_id` and `model` from the [replay response](../../module04/README.md#api-contract). To inspect a running instance, read `GET /v1/model`. Find the numeric URI's **source run** in MLflow using `run_id` when available. For a reused version, the newest flow can refer to an earlier source run.
 2. Inspect the run's contract, parameters and audit. For a Prefect run, use the [runbook](../operations/runbooks/pipeline-failure.md) to download its manifest. For a Module 2 run, inspect the matched trial and March metric.
 3. Inspect the version's `MLmodel` file. Its metadata records the contract, input hashes, feature code digest and hash of ordered encoder columns. Compare these with the audit and [replay implementation](../../src/mlops_zoomcamp/replay.py). The model contains the fitted encoder. The local preprocessing files can change independently after registration.
-4. Use the numeric version from health to reproduce a reference prediction from the same registry. For example, for version 2 in the configured model name, run the following in the Green environment.
+4. Use the numeric version from the response to reproduce a reference prediction from the same registry. For example, for version 2 in the configured model name, run the following in the Green environment.
 
 ```bash
 TAXI_MODEL_VERSION=2 python module04/check_inference.py
 ```
 
-5. Match the prediction to the [HTTP check](../../module04/README.md#testing) and find the comparison in `green-replay-evaluation`. An alias can move after a build. The health URI identifies the packaged version, while verification of the exact bytes in a running container also requires the image digest and build records.
+5. Match the prediction to the [HTTP check](../../module04/README.md#testing). The API's `model.sha256` combines hashes of the serialized model, ordered encoder columns and replay feature code. Record the image digest separately to identify the runtime. A registry alias can move after a build.
 
 ## Historical monitoring
 
@@ -57,4 +57,6 @@ TAXI_MODEL_VERSION=2 python module04/check_inference.py
 
 [Model retrieval](../../module06/scripts/fetch_model.sh) checks the [pinned digest](../../module06/homework/model.sha256). The [batch CLI](../../module06/homework/batch.py) reads the requested partition under `module04/homework/data/` by default, filters it, scores retained rows, and writes `module06/homework/output/yellow_tripdata_YYYY-MM_predictions.parquet`.
 
-`INPUT_FILE_PATTERN` and `OUTPUT_FILE_PATTERN` can redirect the job to S3. The output key can be overwritten on rerun. For a reproducible comparison, retain the input and model digests, year, month and output key alongside the result. The output file itself contains just [two columns](../governance/data-contracts.md#yellow-taxi-batch).
+`INPUT_FILE_PATTERN` and `OUTPUT_FILE_PATTERN` can redirect the job to S3. The [shared scorer](../../src/mlops_zoomcamp/yellow_batch.py) writes [two columns](../governance/data-contracts.md#yellow-taxi-batch) and publishes `<output>.manifest.json` last. Schema version 1 records the contract and month, input and output paths, SHA-256 hashes of the input, model, scoring and trip code and output, runtime versions, row counts, output size and columns, mean minutes and population standard deviation.
+
+Use [`--verify`](../../module06/README.md#verify-a-batch-output) before consuming the pair. A repeat run replaces both files. A matching pair can belong to an earlier run, so check the input and model hashes too.

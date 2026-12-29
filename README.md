@@ -17,13 +17,13 @@ flowchart LR
     D --> P[PostgreSQL and Grafana]
     Y[Yellow Taxi records] --> B[Batch scorer]
     M[Pinned course model] --> B
-    B --> O[Parquet on disk or S3]
+    B --> O[Parquet and manifest on disk or S3]
 ```
 
 | Workload | Inputs available at scoring | Output |
 | --- | --- | --- |
-| [Green Taxi replay](module04/README.md#api-contract) | Pickup and final drop-off zones, metered miles | One duration estimate in minutes per HTTP request |
-| [Yellow Taxi batch](module06/README.md) | Completed trips with timestamps for filtering and zones for scoring | Parquet with a ride ID and predicted minutes for each eligible row |
+| [Green Taxi replay](module04/README.md#api-contract) | Pickup and final drop-off zones, metered miles | `POST /v1/predict` returns predicted minutes, a prediction ID and the loaded model version and fingerprint |
+| [Yellow Taxi batch](module06/README.md#verify-a-batch-output) | Completed trips with timestamps for filtering and zones for scoring | Parquet with ride IDs and predicted minutes, plus a manifest for verifying the partition |
 | [Pickup experiment](docs/experiments/pickup-time-feature-comparison.md) | Pickup zone, local hour and weekday | Offline comparison of feature sets and eligible populations |
 
 [Monitoring](module05/README.md) compares separate historical files. The dashboard has no connection to API traffic or prediction outcomes.

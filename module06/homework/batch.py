@@ -5,29 +5,23 @@ The CLI retains Module 4's local defaults; env templates override for integratio
 """
 
 import argparse
-import io
 import os
-import pickle
 from pathlib import Path
 from urllib.parse import urlparse
 
-import pandas as pd
+from mlops_zoomcamp.yellow_batch import make_predictions as make_predictions
+from mlops_zoomcamp.yellow_batch import predict as predict
+from mlops_zoomcamp.yellow_batch import prepare_data as prepare_data
+from mlops_zoomcamp.yellow_batch import (
+    print_summary,
+    score_partition,
+    verify_output,
+    write_local,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 HOMEWORK_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL = PROJECT_ROOT / "module04" / "homework" / "model.bin"
-
-
-def prepare_data(df: pd.DataFrame, categorical: list[str]) -> pd.DataFrame:
-    """Convert categorical locations to strings and keep 1–60-minute trips."""
-    result = df.copy()
-    result["duration"] = (
-        result["tpep_dropoff_datetime"] - result["tpep_pickup_datetime"]
-    ).dt.total_seconds() / 60
-    result = result[result["duration"].between(1, 60)].copy()
-    for column in categorical:
-        result[column] = result[column].fillna(-1).astype(int).astype(str)
-    return result
 
 
 def get_input_path(year: int, month: int) -> str:
@@ -56,7 +50,14 @@ def get_output_path(year: int, month: int) -> str:
 
 def parse_s3_uri(uri: str) -> tuple[str, str]:
     parsed = urlparse(uri)
-    if parsed.scheme != "s3" or not parsed.netloc or not parsed.path.lstrip("/"):
+    if (
+        parsed.scheme != "s3"
+        or not parsed.netloc
+        or not parsed.path.lstrip("/")
+        or parsed.query
+        or parsed.fragment
+        or parsed.path.startswith("//")
+    ):
         raise ValueError(f"Expected s3://bucket/key, got: {uri!r}")
     return parsed.netloc, parsed.path.lstrip("/")
 
@@ -74,76 +75,58 @@ def s3_client():
     )
 
 
-def read_data(path: str | Path, categorical: list[str]) -> pd.DataFrame:
-    location = str(path)
+def read_bytes(location: str) -> bytes:
     if location.startswith("s3://"):
         bucket, key = parse_s3_uri(location)
-        response = s3_client().get_object(Bucket=bucket, Key=key)
+        body = s3_client().get_object(Bucket=bucket, Key=key)["Body"]
         try:
-            raw = response["Body"].read()
+            return body.read()
         finally:
-            response["Body"].close()
-        df = pd.read_parquet(io.BytesIO(raw), engine="pyarrow")
-    else:
-        df = pd.read_parquet(location, engine="pyarrow")
-    return prepare_data(df, categorical)
+            body.close()
+    return Path(location).read_bytes()
 
 
-def predict(df: pd.DataFrame, categorical: list[str], vectorizer, model):
-    features = vectorizer.transform(df[categorical].to_dict(orient="records"))
-    return model.predict(features)
-
-
-def make_predictions(df: pd.DataFrame, predictions, year: int, month: int):
-    """Preserve source DataFrame indices in ride IDs."""
-    return pd.DataFrame(
-        {
-            "ride_id": f"{year:04d}/{month:02d}_" + df.index.astype(str),
-            "predicted_duration": predictions,
-        }
-    )
-
-
-def save_data(data: pd.DataFrame, path: str | Path) -> None:
-    location = str(path)
+def write_bytes(location: str, data: bytes) -> None:
     if location.startswith("s3://"):
         bucket, key = parse_s3_uri(location)
-        buffer = io.BytesIO()
-        data.to_parquet(buffer, engine="pyarrow", compression=None, index=False)
-        s3_client().put_object(Bucket=bucket, Key=key, Body=buffer.getvalue())
+        s3_client().put_object(Bucket=bucket, Key=key, Body=data)
     else:
-        target = Path(location)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data.to_parquet(target, engine="pyarrow", compression=None, index=False)
+        write_local(location, data)
 
 
-def main(year: int, month: int) -> None:
-    if not 1 <= month <= 12:
-        raise ValueError("month must be between 1 and 12")
-
-    categorical = ["PULocationID", "DOLocationID"]
-    model_path = Path(os.getenv("MODEL_PATH", str(DEFAULT_MODEL)))
-    # Only load a known, trusted model artifact. pickle executes Python code.
-    with model_path.open("rb") as file:
-        vectorizer, model = pickle.load(file)
-
-    input_path = get_input_path(year, month)
-    output_path = get_output_path(year, month)
-    df = read_data(input_path, categorical)
-    predictions = predict(df, categorical, vectorizer, model)
-    result = make_predictions(df, predictions, year, month)
-    save_data(result, output_path)
-
-    print("Rows:", len(result))
-    print(f"Mean prediction: {predictions.mean():.4f}")
-    print(f"Std prediction: {predictions.std():.4f}")
-    print("Input:", input_path)
-    print("Output:", output_path)
+def main(year: int, month: int, *, verify: bool = False) -> None:
+    if not 1 <= year <= 9999 or not 1 <= month <= 12:
+        raise ValueError("Expected a year from 1 to 9999 and a month from 1 to 12")
+    output = get_output_path(year, month)
+    if verify:
+        manifest = verify_output(output, read_bytes)
+        if manifest["partition"] != f"{year:04d}-{month:02d}":
+            raise ValueError("Manifest is for a different partition")
+        print("Verified output:", output)
+    else:
+        source = get_input_path(year, month)
+        if output.startswith("s3://"):
+            parse_s3_uri(output)
+        manifest = score_partition(
+            year,
+            month,
+            source,
+            output,
+            Path(os.getenv("MODEL_PATH", str(DEFAULT_MODEL))),
+            read=read_bytes,
+            write=write_bytes,
+        )
+    print_summary(manifest)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Yellow Taxi batch inference")
     parser.add_argument("year", type=int)
     parser.add_argument("month", type=int)
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Validate the output and manifest without scoring",
+    )
     args = parser.parse_args()
-    main(args.year, args.month)
+    main(args.year, args.month, verify=args.verify)

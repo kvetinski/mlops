@@ -17,7 +17,8 @@ python -m module02.release status
 If the API is running, also record its actual version and retain the image tag or digest.
 
 ```bash
-curl --noproxy '*' -fsS http://127.0.0.1:8001/health
+curl --noproxy '*' -fsS http://127.0.0.1:8001/readyz
+curl --noproxy '*' -fsS http://127.0.0.1:8001/v1/model
 ```
 
 On a new registry, [register a version](../../../module02/README.md#tune-and-register) first. Only if `champion` is absent, initialize it with `python -m module02.release bootstrap --candidate 1`. Bootstrap checks the validation limit and requires both route segments. There is no rollback target yet.
@@ -60,7 +61,7 @@ Rollback validates the previous bundle, restores version 1 without rerunning eva
 
 1. With `TAXI_MODEL_VERSION` unset, run `python module04/check_inference.py` and `python module04/package_model.py`. Check both printed versions against the intended champion. For an explicit pin, set the variable to the reviewed numeric version for both commands.
 2. [Restart Uvicorn or build and replace the container](../../../module04/README.md#reproduce-locally). A running worker keeps the pipeline it loaded at startup.
-3. Verify the exact numeric URI at `GET /health`. Use the reference prediction from packaging for [the smoke and HTTP tests](../../../module04/README.md#testing). Save the image digest and observed version with the release record.
+3. Wait for `GET /readyz` to return 200. Check the numeric version in `GET /v1/model` against the intended version. For rollback, compare its `sha256` with the previous release record. Use the reference prediction from packaging for [the smoke and HTTP tests](../../../module04/README.md#testing). Save the model response and image digest with the release record.
 
 ## If an operation fails
 

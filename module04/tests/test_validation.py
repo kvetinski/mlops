@@ -1,12 +1,16 @@
 import asyncio
+from types import SimpleNamespace
+from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.feature_extraction import DictVectorizer
 
 from mlops_zoomcamp.replay import bundle
+from module04 import api
 from module04.api import TaxiTrip, app, predict
 
 
@@ -86,3 +90,77 @@ def test_incompatible_package_preserves_existing_files(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="Encoder mapping"):
         package_model.install("2", stored)
     assert live.read_bytes() == b"existing"
+
+
+def test_probes_and_model_lifecycle(monkeypatch):
+    model = SimpleNamespace(predict=lambda _: [12.0])
+    metadata = api.ModelMetadata(
+        name="test",
+        version="1",
+        uri="models:/test/1",
+        format="green-replay-v1",
+        contract="green-v1",
+        run_id="example",
+        sha256="1" * 64,
+    )
+    monkeypatch.setattr(api, "load_package", lambda: (model, metadata))
+    trip = api.ReplayTrip(PULocationID=161, DOLocationID=141, trip_distance=3.5)
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            assert (await client.get("/livez")).status_code == 200
+            assert (await client.get("/readyz")).status_code == 503
+            with pytest.raises(HTTPException) as error:
+                api.predict_v1(trip)
+            assert error.value.status_code == 503
+            async with api.lifespan(app):
+                assert (await client.get("/readyz")).status_code == 200
+                assert api.health() == {"status": "ok", "model": metadata.uri}
+                key = uuid4()
+                one = api.predict_v1(trip, key)
+                assert one == api.predict_v1(trip, key)
+                assert one.model == metadata and one.duration_minutes == 12.0
+                assert (
+                    api.predict_v1(trip).prediction_id
+                    != api.predict_v1(trip).prediction_id
+                )
+                app.state.metadata = metadata.model_copy(update={"sha256": "2" * 64})
+                assert api.predict_v1(trip, key).prediction_id != one.prediction_id
+            assert (await client.get("/readyz")).status_code == 503
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("value", [[float("nan")], [float("inf")], [], [4, 5]])
+def test_unusable_prediction_is_not_returned(monkeypatch, value):
+    monkeypatch.setattr(
+        app.state, "model", SimpleNamespace(predict=lambda _: value), raising=False
+    )
+    with pytest.raises(HTTPException) as error:
+        predict(TaxiTrip(PULocationID=1, DOLocationID=2, trip_distance=1))
+    assert error.value.status_code == 503
+
+
+def test_body_limit_counts_chunks_even_without_content_length():
+    async def stream():
+        yield b" " * api.MAX_BODY_BYTES
+        yield b"{}"
+
+    async def exercise():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            for path in ("/predict", "/v1/predict"):
+                headers = {"content-type": "application/json"}
+                assert (
+                    await client.post(path, content=stream(), headers=headers)
+                ).status_code == 413
+                data = b"{}".ljust(api.MAX_BODY_BYTES)
+                assert (
+                    await client.post(path, content=data, headers=headers)
+                ).status_code == 422
+
+    asyncio.run(exercise())

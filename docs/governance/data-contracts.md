@@ -30,13 +30,13 @@ Duration uses the recorded local clock difference. This assumes drop-off immedia
 
 ## Green Taxi HTTP replay
 
-[The API](../../module04/api.py) accepts a JSON body for `POST /predict`. Both zone IDs must be positive signed 64-bit JSON integers. Distance accepts a finite JSON number in `(0, 100]` miles. Numeric strings, booleans, missing required fields and out-of-range values return HTTP 422. The API receives no timestamps and cannot check elapsed duration or partition eligibility.
+[The API](../../module04/api.py) accepts up to 4,096 bytes of JSON for `POST /v1/predict` and the original `POST /predict`. Larger bodies return HTTP 413. Both zone IDs must be positive signed 64-bit JSON integers. Distance accepts a finite JSON number in `(0, 100]` miles. Numeric strings, booleans, missing required fields and out-of-range values return HTTP 422. The versioned route also rejects unknown fields and invalid UUIDs in the optional `Idempotency-Key` header. The API receives no timestamps and cannot check elapsed duration or partition eligibility.
 
 ```json
 {"PULocationID": 161, "DOLocationID": 141, "trip_distance": 3.5}
 ```
 
-The response field `duration_minutes` is a number. Its value depends on the packaged model. See the [HTTP checks](../../module04/README.md#testing) for the reference request and version-specific expectation.
+Both routes return a finite `duration_minutes` estimate. The versioned response also includes a UUID `prediction_id` and a `model` object with the registered name, numeric version as a string, URI, format, contract, source run ID and SHA-256 fingerprint. The contract is null for legacy packages and the run ID can be null if absent from the package. See [retry semantics and examples](../../module04/README.md#api-contract).
 
 ## Yellow Taxi batch
 
@@ -44,8 +44,10 @@ The [batch scorer](../../module06/homework/batch.py) and [notebook helpers](../.
 
 | Output column | Meaning |
 | --- | --- |
-| `ride_id` | Requested `YYYY/MM` and original DataFrame index joined with an underscore, such as `2023/01_1`. Uniqueness depends on a stable, unique input index. |
-| `predicted_duration` | Model estimate in minutes for the retained row |
+| `ride_id` | String with the requested `YYYY/MM` and original DataFrame index joined by an underscore, such as `2023/01_1`. Duplicate IDs fail scoring. Keep the index stable across runs. |
+| `predicted_duration` | One finite float64 estimate in minutes per retained row |
+
+Under `yellow-duration-v1`, all four source columns are required even for an empty file. Zero input rows or zero eligible rows produce an empty table with the same two column types. The [manifest](../../module06/README.md#verify-a-batch-output) records null mean and standard deviation for both cases. Its input and excluded counts distinguish the two. Missing or unreadable inputs fail the job.
 
 ## Monitoring population
 

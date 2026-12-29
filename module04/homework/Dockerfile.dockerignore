@@ -1,0 +1,5 @@
+**
+!src/mlops_zoomcamp/__init__.py
+!src/mlops_zoomcamp/trips.py
+!src/mlops_zoomcamp/yellow_batch.py
+!module04/homework/score.py

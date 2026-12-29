@@ -1,7 +1,8 @@
-# The repository-root context is used by module04/Dockerfile.
+# Both Module 4 images use the repository root as their build context.
 **
 !pyproject.toml
 !uv.lock
 !src/mlops_zoomcamp/*.py
 !module04/api.py
+!module04/homework/score.py
 !module04/artifacts/bundle/**

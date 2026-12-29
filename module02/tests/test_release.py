@@ -141,6 +141,13 @@ def test_bundle_roundtrip_and_offline_service(client, tmp_path, monkeypatch):
     async def check_startup():
         async with api.lifespan(api.app):
             assert api.health()["model"] == uri(version)
+            identity = api.model_metadata()
+            assert (
+                identity.run_id
+                == client.get_model_version(MODEL_NAME, str(version)).run_id
+            )
+            assert identity.contract == CONTRACT_VERSION
+            assert len(identity.sha256) == 64
             trip = api.TaxiTrip(**EXAMPLE.to_dict("records")[0])
             assert api.predict(trip).duration_minutes == pytest.approx(expected[0])
 

@@ -4,11 +4,13 @@ Set BATCH_IMAGE to score inside a Linux container with host networking.
 """
 
 import io
+import json
 import os
 import pickle
 import subprocess
 import sys
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -99,18 +101,30 @@ def main() -> None:
         command = [sys.executable, str(BATCH)]
         settings["MODEL_PATH"] = str(MODEL)
 
-    subprocess.run(
-        [*command, str(YEAR), str(MONTH)],
-        cwd=str(ROOT),
-        env={**os.environ, **settings},
-        check=True,
-    )
+    def run(month, *args):
+        subprocess.run(
+            [*command, str(YEAR), str(month), *args],
+            cwd=str(ROOT),
+            env={**os.environ, **settings},
+            check=True,
+        )
 
-    response = s3.get_object(Bucket=BUCKET, Key=OUTPUT_KEY)
-    try:
-        output = pd.read_parquet(io.BytesIO(response["Body"].read()))
-    finally:
-        response["Body"].close()
+    def fetch(key):
+        stream = s3.get_object(Bucket=BUCKET, Key=key)["Body"]
+        try:
+            return stream.read()
+        finally:
+            stream.close()
+
+    run(MONTH)
+    parquet = fetch(OUTPUT_KEY)
+    manifest = json.loads(fetch(OUTPUT_KEY + ".manifest.json"))
+    assert manifest["input"]["sha256"] == sha256(raw).hexdigest()
+    assert manifest["model"]["sha256"] == sha256(MODEL.read_bytes()).hexdigest()
+    assert manifest["output"]["sha256"] == sha256(parquet).hexdigest()
+    assert manifest["output"]["rows"] == manifest["excluded_rows"] == 2
+    output = pd.read_parquet(io.BytesIO(parquet))
+    run(MONTH, "--verify")
 
     assert output.columns.tolist() == ["ride_id", "predicted_duration"]
     assert output["ride_id"].tolist() == ["2023/01_0", "2023/01_1"]
@@ -129,6 +143,17 @@ def main() -> None:
         output["predicted_duration"].to_numpy(), expected, rtol=1e-10
     )
     print("Prediction sum:", round(float(output["predicted_duration"].sum()), 4))
+    empty = source.iloc[:0].to_parquet(index=False)
+    s3.put_object(Bucket=BUCKET, Key="in/2023-02.parquet", Body=empty)
+    run(2)
+    key = "out/2023-02.parquet"
+    empty_output = fetch(key)
+    empty_report = json.loads(fetch(key + ".manifest.json"))
+    assert empty_report["input"]["rows"] == empty_report["output"]["rows"] == 0
+    assert empty_report["mean_minutes"] is None and empty_report["std_minutes"] is None
+    assert empty_report["output"]["sha256"] == sha256(empty_output).hexdigest()
+    assert pd.read_parquet(io.BytesIO(empty_output)).dtypes.equals(output.dtypes)
+    run(2, "--verify")
     print("S3 INTEGRATION TEST PASSED")
 
 

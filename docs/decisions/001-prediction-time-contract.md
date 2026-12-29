@@ -8,7 +8,7 @@ The API accepts an observed destination and metered distance. They are natural i
 
 ## Decision
 
-Keep `POST /predict` for replay. Evaluate the pickup forecast separately with pickup zone, local hour and weekday. Use the completed ride to compute the label. For the broader pickup evaluation, retain labeled rides even when distance or drop-off zone is invalid.
+Use [`POST /v1/predict`](../../module04/README.md#api-contract) for replay and retain `POST /predict` for existing clients. Evaluate the pickup forecast separately with pickup zone, local hour and weekday. Use the completed ride to compute the label. For the broader pickup evaluation, retain labeled rides even when distance or drop-off zone is invalid.
 
 Fit only on January. At the January and February cutoffs, exclude rides whose labels would still be unavailable. The [data contract](../governance/data-contracts.md#green-taxi-training-data) defines the exact boundaries.
 

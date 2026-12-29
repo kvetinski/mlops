@@ -5,7 +5,7 @@
 **Project:** DataTalksClub MLOps Zoomcamp 2025 — NYC Yellow Taxi Duration Prediction  
 **Scope:** Unit testing, regression testing, S3 integration, code quality, pre-commit, GitHub Actions, Docker packaging, and Terraform with a **local** S3 emulator.
 
-This module scores Yellow Taxi data with the pretrained model from the [Module 4 exercise](../module04/README.md#yellow-taxi-batch-exercise). Both scorers use the same batch dependency group.
+This module scores Yellow Taxi data with the pretrained model from the [Module 4 exercise](../module04/README.md#yellow-taxi-batch-exercise). Both local CLIs use the [same scorer](../src/mlops_zoomcamp/yellow_batch.py) and batch dependency group. The separate homework base image ships its own model.
 
 ## Architecture
 
@@ -15,17 +15,17 @@ This module scores Yellow Taxi data with the pretrained model from the [Module 4
                               |
                     Terraform (local only)
                               |
-   four-row Parquet fixture -> LocalStack S3 bucket
+       Parquet fixtures -> LocalStack S3 bucket
                               |
                      batch.py (Python)
                   prepare -> encode -> predict
                               |
-                output Parquet to LocalStack S3
+                Parquet + manifest to LocalStack S3
                               |
                      integration assertions
 ```
 
-At the unit layer, pure feature transformations are tested with `pytest` without S3. At the integration layer, `integration_test.py` uploads a four-row fixture, executes the real scoring CLI, reads the generated S3 Parquet output, and validates prediction values. Terraform provisions a disposable LocalStack bucket for the CI integration job. The Docker image packages the same batch scorer with the verified course model and locked runtime dependencies.
+Offline tests exercise feature transformations and real Parquet files with a tiny estimator. The [integration test](homework/integration_test.py) uploads populated and empty fixtures to S3, executes the scorer and verifies both outputs. Terraform provisions a disposable LocalStack bucket for the CI integration job. The Docker image packages the same batch scorer with the verified course model and locked runtime dependencies.
 
 ## Repository structure
 
@@ -76,21 +76,36 @@ make -f module06/Makefile hooks-install  # Optional repository-wide Ruff hooks
 make -f module06/Makefile hooks-check
 ```
 
-Eight batch unit tests passed locally. The historical March 2023 regression provides a reference for the full dataset.
+Two local runs over March 2023 at the same output path produced byte-identical Parquet and manifest files. Every ride ID and prediction matched the saved Module 4 and Module 6 outputs.
 
 | March 2023 regression metric | Verified result |
 | ---------------------------- | --------------: |
+| Input rows                   |       3,403,766 |
+| Excluded by duration         |          87,550 |
 | Predictions                  |       3,316,216 |
 | Mean minutes                 |         14.2039 |
 | Std. dev. minutes            |          6.2475 |
 
-To repeat the large March run, ensure `module04/homework/data/yellow_tripdata_2023-03.parquet` exists, then run:
+To repeat the large March run, ensure `module04/homework/data/yellow_tripdata_2023-03.parquet` exists, then run the scorer and verifier.
 
 ```bash
 .venvs/batch/bin/python module06/homework/batch.py 2023 3
+.venvs/batch/bin/python module06/homework/batch.py 2023 3 --verify
 ```
 
-The tests use tiny in-memory fixtures by default; the large regression job is intentionally separate.
+## Verify a batch output
+
+The scorer writes `module06/homework/output/yellow_tripdata_2023-03_predictions.parquet` followed by `yellow_tripdata_2023-03_predictions.parquet.manifest.json`. The same suffix applies to S3 keys. The [manifest](../docs/architecture/data-flow.md#yellow-taxi-batch) records what was scored, the model and runtime used, exclusions, output hash and summary statistics.
+
+Use `--verify` with the same partition and output path. It reads the manifest and Parquet without loading the original data or model. It checks that provenance fields are present and hashes are well formed. It also checks the partition, output path, bytes, SHA-256, [schema](../docs/governance/data-contracts.md#yellow-taxi-batch), row counts, unique partition-prefixed IDs, finite predictions and summary statistics. A successful check establishes internal consistency. Compare the recorded input and model hashes against the intended sources to establish which run you have.
+
+| Situation | Expected result or recovery |
+| --- | --- |
+| Empty input with the required columns or no eligible trips | A typed zero-row file and a manifest with null mean and standard deviation. The scorer hashes the model file and skips deserialization and inference. |
+| Missing file or required column, duplicate ride ID or invalid prediction | Scoring fails before publication. Check the input and model. Previous outputs can still exist. |
+| Missing manifest or a mismatch after interruption | Stop consumption. Check that no writer is active, rerun scoring for the intended partition and verify again. |
+
+**Use one writer per output path.** Each local file is replaced atomically. S3 uses two object writes. The Parquet and manifest can become visible at different times on either backend. Use distinct destinations to retain multiple runs. The scorer reads one partition into memory.
 
 ## LocalStack S3 integration
 
@@ -104,18 +119,18 @@ make live-batch
 
 The S3 endpoint is **required to be loopback** in the integration script, so the test cannot accidentally send records to a real AWS endpoint.
 
-The local Python scorer and the built image each passed the fixture against a separate loopback LocalStack bucket.
+Both the Python CLI and the Module 6 image passed the populated January and empty February checks on loopback LocalStack.
 
 | Check                            |        Actual value |
 | -------------------------------- | ------------------: |
-| Input fixture uploaded           |         3,277 bytes |
+| January input rows               |                   4 |
 | Valid rows after duration filter |                   2 |
 | Mean predicted duration          |     18.1386 minutes |
 | Std. dev.                        |      5.0585 minutes |
 | Prediction sum                   | **36.2773 minutes** |
 | End-to-end verification          |          **Passed** |
 
-The small fixture contains four rows; only two have durations within 1–60 minutes. The uploaded-byte count varies with PyArrow versions. The scorer supports `INPUT_FILE_PATTERN`, `OUTPUT_FILE_PATTERN`, and `S3_ENDPOINT_URL` for S3-compatible paths.
+The January fixture retains two rows with durations within 1–60 minutes. The February check also compares the empty output schema to January’s. Set `INPUT_FILE_PATTERN`, `OUTPUT_FILE_PATTERN` and `S3_ENDPOINT_URL` for S3-compatible paths. For standalone scoring, keep the endpoint explicit to avoid using the AWS SDK defaults.
 
 ## Terraform — Infrastructure as Code
 
@@ -151,7 +166,7 @@ docker compose -f module06/homework/compose.localstack.yaml down
 
 ## Container packaging
 
-The build script creates a minimal temporary Docker context containing only `batch.py`, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
+The build script creates a minimal temporary Docker context containing `batch.py`, the shared scoring and trip modules, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
 
 ```bash
 bash module06/scripts/build_image.sh
@@ -174,7 +189,7 @@ The [repository workflow](../.github/workflows/checks.yml) checks all six module
 
 1. Install the batch group, run Ruff and unit tests, and verify the course model.
 2. Build the image, start LocalStack, and provision the test bucket with Terraform.
-3. Run the container against S3 and compare the output to the model’s expected predictions.
+3. Run the container against S3 and verify both manifests and compare predictions with the pinned model.
 4. On a manual workflow dispatch with `publish_image=true`, transfer the tested image to the publish job and push it to GHCR. Ordinary pushes and pull requests do not publish.
 
 ## One-command local verification

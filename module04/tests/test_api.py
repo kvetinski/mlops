@@ -10,6 +10,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -28,7 +29,9 @@ VALID_TRIP = {
 _OPENER = build_opener(ProxyHandler({}))
 
 
-def request_json(path: str, payload: dict | None = None) -> tuple[int, dict]:
+def request_json(
+    path: str, payload: dict | None = None, *, key: str | None = None
+) -> tuple[int, dict]:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = Request(
         f"{BASE_URL}{path}",
@@ -36,6 +39,8 @@ def request_json(path: str, payload: dict | None = None) -> tuple[int, dict]:
         headers={"Content-Type": "application/json"} if data is not None else {},
         method="POST" if data is not None else "GET",
     )
+    if key:
+        request.add_header("Idempotency-Key", key)
     try:
         with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
             return response.status, json.load(response)
@@ -50,6 +55,45 @@ def test_health_check():
     assert result["status"] == "ok"
     assert result["model"].startswith("models:/")
     assert result["model"].rsplit("/", 1)[-1].isdigit()
+
+
+def test_probes_and_versioned_model_identity():
+    assert request_json("/livez") == (200, {"status": "ok"})
+    assert request_json("/readyz") == (200, {"status": "ready"})
+    status, model = request_json("/v1/model")
+    assert status == 200
+    assert model["uri"] == request_json("/health")[1]["model"]
+    assert model["uri"] == f"models:/{model['name']}/{model['version']}"
+    assert len(bytes.fromhex(model["sha256"])) == 32
+    first, second = [request_json("/v1/predict", VALID_TRIP) for _ in range(2)]
+    for code, result in (first, second):
+        assert code == 200
+        assert UUID(result["prediction_id"]).version == 4
+        assert result["model"] == model
+        assert result["duration_minutes"] == pytest.approx(EXPECTED_MINUTES, abs=0.05)
+    assert first[1]["prediction_id"] != second[1]["prediction_id"]
+
+
+def test_concurrent_keyed_retries():
+    key = str(uuid4())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(
+            pool.map(
+                lambda _: request_json("/v1/predict", VALID_TRIP, key=key), range(8)
+            )
+        )
+    status, body = results[0]
+    assert status == 200 and all(r == results[0] for r in results)
+    updated = request_json("/v1/predict", {**VALID_TRIP, "trip_distance": 1}, key=key)
+    assert updated[1]["prediction_id"] != body["prediction_id"]
+
+
+def test_versioned_request_limits():
+    assert request_json("/v1/predict", VALID_TRIP, key="invalid")[0] == 422
+    assert request_json("/v1/predict", {**VALID_TRIP, "unexpected": True})[0] == 422
+    assert (
+        request_json("/v1/predict", {**VALID_TRIP, "unexpected": "x" * 4096})[0] == 413
+    )
 
 
 def test_known_prediction_regression():

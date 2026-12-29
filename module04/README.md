@@ -6,18 +6,6 @@ A local **FastAPI service** for replaying completed NYC Green Taxi trips. It loa
 
 The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi model. [Module 6](../module06/README.md) tests that scorer with local S3 storage.
 
-## Status
-
-| Component                                 | Status                                                 |
-| ----------------------------------------- | ------------------------------------------------------ |
-| Load registered model and encode raw trip | Verified locally                                       |
-| Package model and fitted vectorizer       | Verified without a live tracking server                  |
-| FastAPI `/health` and `/predict`          | Implemented; smoke test passed                         |
-| Docker image (single Uvicorn worker)      | Built and smoke-tested on Ubuntu using host networking |
-| Benchmark runs at concurrency 1, 4, 16    | [Recorded results](../docs/experiments/inference-benchmarks.md)                           |
-| API integration test suite                | 13 HTTP tests passed against the retrained model in Uvicorn |
-| Official course batch deployment exercise | [Notebook and CLI](homework)                           |
-
 ## Architecture
 
 [Training](../module02/README.md) and [Prefect](../module03/README.md) register a single [scikit-learn pipeline](../docs/decisions/003-model-packaging.md). The packager downloads one version to `module04/artifacts/bundle/`. The Docker build copies this directory, and FastAPI loads it once at startup. Each validated request becomes a one-row DataFrame. The pipeline constructs the route, encodes it with metered distance and predicts minutes.
@@ -26,33 +14,43 @@ A local checkout with only the original trusted `artifacts/model/` and `artifact
 
 ## API contract
 
-### `GET /health`
+| Endpoint | When to use it |
+| --- | --- |
+| `GET /livez` | Check that the HTTP process responds. Returns `{"status":"ok"}` without calling the model. |
+| `GET /readyz` | Check that the model has loaded. Returns `{"status":"ready"}` or HTTP 503 if unavailable. Docker uses this probe. |
+| `GET /v1/model` | Read the loaded version, run and model fingerprint without contacting MLflow. |
+| `POST /v1/predict` | Replay one completed trip. Returns minutes, a prediction ID and the same metadata as `/v1/model`. |
+| `GET /health` and `POST /predict` | Existing clients can keep reading the status and model URI or the duration alone. |
 
-Returns HTTP 200 when the application has completed startup and is serving requests:
-
-```json
-{"status": "ok", "model": "models:/nyc-green-taxi-rf/2"}
-```
-
-The `model` field comes from `registered_model_meta` in the local model package. The API does not contact the registry at runtime.
-
-### `POST /predict`
-
-Example:
+An invalid package stops startup. In that case there is no HTTP listener to answer probes. Readiness checks in-memory state. Use the [smoke test](#testing) to exercise inference.
 
 ```bash
-curl --noproxy '*' -X POST http://127.0.0.1:8001/predict \
+curl --noproxy '*' -fsS http://127.0.0.1:8001/v1/predict \
   -H 'Content-Type: application/json' \
   -d '{"PULocationID":161,"DOLocationID":141,"trip_distance":3.5}'
 ```
 
-Example response for the 15-trial replay candidate
+A local training run produced this response. Your version, prediction and IDs will vary.
 
 ```json
-{"duration_minutes": 18.56}
+{
+  "duration_minutes": 18.61610428922181,
+  "prediction_id": "77c6a8e0-32c4-4715-9bce-6b58963f99ab",
+  "model": {
+    "name": "green-inference-check",
+    "version": "1",
+    "uri": "models:/green-inference-check/1",
+    "format": "green-replay-v1",
+    "contract": "green-v1",
+    "run_id": "572726ceb70948d89e2763536151b83a",
+    "sha256": "cf8e90db432da312d105192f874544061dda4eedacb9fe9da3fc56eeac198c71"
+  }
+}
 ```
 
-Use positive signed 64-bit integer location IDs and a finite numeric distance in miles, strictly above zero and at most 100. Booleans, numeric strings, missing fields and values outside these bounds return HTTP 422.
+**Retries.** Each request gets a fresh UUID unless you supply a UUID header such as `-H 'Idempotency-Key: 3bb7e414-d213-49c4-aa4a-e9a79a43bb4e'`. Reuse the key only for retries of one event. The same key, validated trip, model URI and fingerprint give the same prediction ID, even across workers. Changing any of them changes the ID. The service recomputes the prediction on every call and stores no retry history.
+
+**Limits.** Send exactly the three [replay fields](../docs/governance/data-contracts.md#green-taxi-http-replay). Both routes cap request bodies at 4,096 bytes (HTTP 413). Invalid fields and malformed UUIDs return 422. The versioned route rejects extra fields. A missing model or a non-finite prediction returns 503.
 
 ## Reproduce locally
 
@@ -118,7 +116,7 @@ python module04/smoke_test.py --expected "$TAXI_EXPECTED_MINUTES"
 TAXI_API_URL=http://127.0.0.1:8001 make live-api
 ```
 
-The 13 cases cover health metadata, the reference prediction, repeatability, invalid and missing fields, and 24 concurrent requests.
+The [HTTP tests](tests/test_api.py) cover both client contracts, probes, model identity, reference predictions, concurrent retries, validation and request size. The [offline tests](tests/test_validation.py) also exercise unavailable models and chunked bodies.
 
 ## HTTP performance benchmark
 
@@ -136,11 +134,19 @@ curl -fL -o module04/homework/data/yellow_tripdata_2023-03.parquet \
 .venvs/batch/bin/python module04/homework/score.py 2023 3
 ```
 
-The CLI writes to `module04/homework/output/`. For the notebook, run `make notebook-batch` and launch `.venvs/notebook-batch/bin/jupyter lab --notebook-dir=module04/homework`. The homework Dockerfile is the separate course exercise with a prebuilt model. Use [Module 6](../module06/README.md) for the Python 3.12 image tested against S3.
+The CLI writes Parquet and a [verification manifest](../module06/README.md#verify-a-batch-output) to `module04/homework/output/`. For the notebook, run `make notebook-batch` and launch `.venvs/notebook-batch/bin/jupyter lab --notebook-dir=module04/homework`.
+
+Build the homework image from the **repository root** so it can copy the shared scoring code.
+
+```bash
+docker build -f module04/homework/Dockerfile -t taxi-batch-homework:local .
+```
+
+The course base image bundles a different model from the one fetched by `make model`. Compare the manifest's `model.sha256` before comparing predictions. Use the [Module 6 image](../module06/README.md#container-packaging) to reproduce the pinned local model on S3.
 
 ## Next improvements
 
 - Repeat the benchmark with multiple trials and CPU and memory measurements.
-- Add request metrics, tracing and readiness checks.
+- Add request metrics and tracing.
 
 Keep local models, raw data and new benchmark reports in their ignored directories.
