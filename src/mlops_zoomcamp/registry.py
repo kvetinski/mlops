@@ -65,7 +65,9 @@ def load_replay(source: str | Path) -> tuple[Any, dict[str, Any]]:
     return model, metadata
 
 
-def log_replay(encoder: Any, forest: Any, audit: dict[str, Any]) -> str:
+def log_replay(
+    encoder: Any, forest: Any, audit: dict[str, Any], *, model_id: str | None = None
+) -> str:
     pipeline = bundle(encoder, forest)
     metadata = {
         "format": FORMAT,
@@ -73,10 +75,12 @@ def log_replay(encoder: Any, forest: Any, audit: dict[str, Any]) -> str:
         "contract": audit["contract"],
         "encoder_sha256": audit["encoder_sha256"],
         "inputs": {key: value["sha256"] for key, value in audit["splits"].items()},
+        "periods": {key: value["month"] for key, value in audit["splits"].items()},
     }
     validate_bundle(pipeline, metadata)
     info = mlflow.sklearn.log_model(
         sk_model=pipeline,
+        model_id=model_id,
         name="green-replay",
         input_example=EXAMPLE,
         signature=signature(),

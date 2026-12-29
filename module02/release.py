@@ -11,7 +11,7 @@ import pandas as pd
 from sklearn.metrics import root_mean_squared_error
 
 from mlops_zoomcamp.config import MODEL_NAME, TRACKING_URI
-from mlops_zoomcamp.green_data import DO, PU, SPLITS, load_month, validate_month
+from mlops_zoomcamp.green_data import DO, PU, SPLITS, load_month, validate_month, window
 from mlops_zoomcamp.provenance import file_digest
 from mlops_zoomcamp.registry import load_replay, uri
 from mlops_zoomcamp.replay import INPUTS
@@ -70,18 +70,26 @@ def rejection_reasons(scores):
 
 
 def compare(versions, data_dir, *, holdout=False, later=None):
+    bundles = {name: load_replay(uri(version)) for name, version in versions.items()}
+    # MLflow may reorder metadata keys. Present scores in calendar order.
+    periods = window(bundles["candidate"][1].get("periods", SPLITS)["train"])
+    if any(
+        metadata.get("periods", SPLITS) != periods for _, metadata in bundles.values()
+    ):
+        raise ValueError("Compare versions trained on the same three-month window")
+    if later and periods["test"] >= "2024-03":
+        raise ValueError("The March 2024 sample must follow the holdout month")
     files = {
         split: data_dir / f"green_tripdata_{month}.parquet"
-        for split, month in SPLITS.items()
+        for split, month in periods.items()
         if split != "test" or holdout
     }
     hashes = {split: file_digest(path) for split, path in files.items()}
-    train = load_month(files["train"], "train").replay
+    train = load_month(files["train"], "train", month=periods["train"]).replay
     known = routes(train).unique()
     expected_routes = {f"PU_DO={pickup}_{dropoff}" for pickup, dropoff in known}
     models = {}
-    for name, version in versions.items():
-        model, metadata = load_replay(uri(version))
+    for name, (model, metadata) in bundles.items():
         for split, value in hashes.items():
             if metadata["inputs"][split] != value:
                 raise ValueError(
@@ -90,18 +98,19 @@ def compare(versions, data_dir, *, holdout=False, later=None):
         if set(model.named_steps["encoder"].vocabulary_) != expected_routes | {
             "trip_distance"
         }:
-            raise ValueError(f"{name} route vocabulary differs from January")
+            raise ValueError(f"{name} route vocabulary differs from the training month")
         models[name] = model
 
     report = {
         "model": MODEL_NAME,
         "versions": versions,
+        "periods": periods,
         "sha256": hashes,
         "scores": {},
         "policy": {"max_rmse": MAX_RMSE, "max_segment_increase": MAX_SEGMENT_INCREASE},
     }
     frames = {
-        SPLITS[key]: load_month(path, key).replay
+        periods[key]: load_month(path, key, month=periods[key]).replay
         for key, path in files.items()
         if key != "train"
     }
@@ -113,7 +122,7 @@ def compare(versions, data_dir, *, holdout=False, later=None):
         report["scores"][month] = {
             name: segment_scores(model, frame, seen) for name, model in models.items()
         }
-    report["rejections"] = rejection_reasons(report["scores"][SPLITS["val"]])
+    report["rejections"] = rejection_reasons(report["scores"][periods["val"]])
     return report
 
 

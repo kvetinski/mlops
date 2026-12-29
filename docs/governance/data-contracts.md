@@ -4,7 +4,7 @@
 
 ## Green Taxi training data
 
-The `green-v1` contract applies to [Green Taxi preprocessing](../../src/mlops_zoomcamp/green_data.py) and the [feature comparison](../../module02/compare_features.py). The source is `module02/data/green_tripdata_YYYY-MM.parquet`. Partitions have fixed roles.
+The `green-v1` contract applies to [Green Taxi preprocessing](../../src/mlops_zoomcamp/green_data.py) and the [feature comparison](../../module02/compare_features.py). The source is `module02/data/green_tripdata_YYYY-MM.parquet`. Module 2 uses the window below. [Prefect](../../module03/README.md#how-a-window-works) accepts any starting month. The first two months each require labels strictly before the next month begins. The third reserves the holdout and permits later labels.
 
 | Pickup month | Role | Drop-off cutoff for labels |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ The `green-v1` contract applies to [Green Taxi preprocessing](../../src/mlops_zo
 
 Duration uses the recorded local clock difference. This assumes drop-off immediately supplies a label and leaves ingestion delays and daylight-saving adjustments unmodeled. A ride starting January 31 at 23:55 and ending February 1 at 00:05 has a valid duration but no label at the January training cutoff.
 
-**Feature boundary.** The [pickup function](../../src/mlops_zoomcamp/features.py) uses pickup zone, hour and weekday as categories. Replay encodes the observed route as `PU_DO` and uses metered miles. The frozen January vectorizer ignores unknown categories. An unseen replay route still contributes its distance.
+**Feature boundary.** The [pickup function](../../src/mlops_zoomcamp/features.py) uses pickup zone, hour and weekday as categories. Replay encodes the observed route as `PU_DO` and uses metered miles. The vectorizer fitted on the training month ignores unknown categories. An unseen replay route still contributes its distance.
 
 ## Green Taxi HTTP replay
 

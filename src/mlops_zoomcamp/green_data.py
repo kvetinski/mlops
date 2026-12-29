@@ -18,8 +18,25 @@ DROPOFF = "lpep_dropoff_datetime"
 PU = "PULocationID"
 DO = "DOLocationID"
 DISTANCE = "trip_distance"
-SPLITS = {"train": "2023-01", "val": "2023-02", "test": "2023-03"}
 CONTRACT_VERSION = "green-v1"
+DEFAULT_TRAIN_MONTH = "2023-01"
+
+
+def shift_month(month: str, offset: int) -> str:
+    """Use calendar months and reject ambiguous dates before constructing paths."""
+    if len(month) != 7 or datetime.strptime(month, "%Y-%m").strftime("%Y-%m") != month:
+        raise ValueError(f"Expected YYYY-MM, got {month!r}")
+    return str(pd.Period(month, freq="M") + offset)
+
+
+def window(train_month: str) -> dict[str, str]:
+    return {
+        split: shift_month(train_month, offset)
+        for offset, split in enumerate(("train", "val", "test"))
+    }
+
+
+SPLITS = window(DEFAULT_TRAIN_MONTH)
 
 
 @dataclass
@@ -110,11 +127,11 @@ def validate_month(
     )
 
 
-def load_month(path: Path, split: str) -> GreenMonth:
+def load_month(path: Path, split: str, *, month: str | None = None) -> GreenMonth:
     """Assign the month from the split specification, never from observed data."""
+    if month is None:
+        month = SPLITS[split]
     if not path.is_file():
-        raise FileNotFoundError(f"Missing {split} data for {SPLITS[split]}: {path}")
+        raise FileNotFoundError(f"Missing {split} data for {month}: {path}")
     raw = pd.read_parquet(path)
-    return validate_month(
-        raw, SPLITS[split], require_label_by_month_end=split != "test"
-    )
+    return validate_month(raw, month, require_label_by_month_end=split != "test")

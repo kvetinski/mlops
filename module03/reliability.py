@@ -9,7 +9,7 @@ import fcntl
 import hashlib
 import json
 import math
-import re
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -35,13 +35,6 @@ def is_retryable_health_error(exc: Exception) -> bool:
     return False
 
 
-def output_dir_for(output_root: Path, flow_id: str) -> Path:
-    """Give every Prefect flow run a separate output directory."""
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", flow_id):
-        raise ValueError(f"Unexpected flow run ID: {flow_id!r}")
-    return Path(output_root) / flow_id
-
-
 def quality_decision(rmse: float, threshold: float = 5.5) -> bool:
     if not math.isfinite(rmse) or rmse < 0:
         raise ValueError(f"Invalid RMSE: {rmse}")
@@ -49,44 +42,43 @@ def quality_decision(rmse: float, threshold: float = 5.5) -> bool:
 
 
 def fingerprint_from_manifest(manifest: dict) -> str:
-    """Fingerprint the inputs, source, config and environment, NOT run paths.
-
-    Generated files are retained in the lineage manifest, but are intentionally
-    omitted from the key so output path names do not change de-duplication.
-    """
-    stable_files = {
-        path: value["sha256"]
-        for path, value in manifest["files"].items()
-        if path.startswith("module02/data/")
-        or path
-        in (
-            "module02/preprocess_data.py",
-            "module03/pipeline.py",
-            "module03/reliability.py",
-        )
-    }
-    if len(stable_files) != 6:
+    """Only input identity affects reuse. Output integrity is checked separately."""
+    files = manifest["files"]
+    if (
+        len(files) != 6
+        or len([p for p in files if p.startswith("module02/data/")]) != 3
+    ):
         raise ValueError("Fingerprint requires 3 raw datasets and 3 code files")
-
     payload = {
+        "periods": manifest["periods"],
         "model_params": manifest["model_params"],
         "environment": manifest["environment"],
-        "files": stable_files,
+        "files": {path: value["sha256"] for path, value in files.items()},
     }
     serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 @contextmanager
-def local_registry_lock(lock_dir: Path, model_name: str):
-    """A process-safe lock for one registry name on a shared local filesystem."""
+def local_registry_lock(lock_dir: Path, model_name: str, timeout: float = 300):
+    """Bound local lock waits. A dead process automatically releases its lock."""
     lock_dir = Path(lock_dir)
     lock_dir.mkdir(parents=True, exist_ok=True)
     safe_name = hashlib.sha256(model_name.encode()).hexdigest()[:24]
+    deadline = time.monotonic() + timeout
     with (lock_dir / f"{safe_name}.lock").open("a+b") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"Timed out waiting for local lock {safe_name}"
+                    ) from None
+                time.sleep(0.1)
         try:
-            yield
+            yield handle.fileno()
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
@@ -101,6 +93,7 @@ def register_once(
     run_id: str,
     flow_id: str,
     lock_dir: Path,
+    timeout: int = 300,
 ):
     """Reuse a registered version with the same fingerprint if it exists.
 
@@ -108,11 +101,20 @@ def register_once(
     For MLflow 3 pass mlflow.register_model. The tags are supplied IN the
     create call, not written afterward, to aid recovery from lost responses.
     """
-    with local_registry_lock(lock_dir, model_name):
-        versions = client.search_model_versions(f"name='{model_name}'")
-        for version in versions:
-            if version.tags.get(FINGERPRINT_TAG) == fingerprint:
-                return version, False
+    with local_registry_lock(lock_dir, model_name, timeout):
+        query = f"name='{model_name}'"
+        versions = client.search_model_versions(query)
+        while True:
+            for version in versions:
+                if version.tags.get(FINGERPRINT_TAG) == fingerprint:
+                    if getattr(version, "status", "READY") != "READY":
+                        raise RuntimeError(
+                            f"Matching version {version.version} is {version.status}"
+                        )
+                    return version, False
+            if not getattr(versions, "token", None):
+                break
+            versions = client.search_model_versions(query, page_token=versions.token)
 
         version = register_fn(
             model_uri=model_uri,

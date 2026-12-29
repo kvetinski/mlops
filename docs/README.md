@@ -15,6 +15,7 @@
 | Compare forecast and replay error on the same trips | [Pickup-time feature comparison](experiments/pickup-time-feature-comparison.md) |
 | Check whether tuning improved accuracy on unseen routes | [Model selection and segment results](experiments/model-selection.md) |
 | Interpret the latency and throughput measurements | [HTTP inference benchmarks](experiments/inference-benchmarks.md) |
+| Run an inclusive backfill or schedule a rolling window | [Backfill](../module03/README.md#backfill-a-range) · [Scheduling](../module03/README.md#schedule-monthly-training) |
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Investigate a drift flag | [Monitoring results and seasonal effects](../module05/README.md#weekday-and-weekend-analysis) |

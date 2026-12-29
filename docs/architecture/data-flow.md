@@ -4,7 +4,7 @@
 
 ## Green Taxi input to model
 
-The three 2023 partitions have fixed roles. January fits the encoder and estimator, February measures validation error, and March supplies held-out labels. [Preprocessing](../../module02/preprocess_data.py) fits the encoder once per run, then transforms February and March without learning new routes.
+The default window starts in January 2023. January fits the encoder and estimator, February measures validation error, and March supplies held-out labels. [Preprocessing](../../module02/preprocess_data.py) fits the encoder on the first month and transforms the next two without learning new routes. [Prefect backfills](../../module03/README.md#backfill-a-range) slide that window by calendar month.
 
 | Path | Where to look | What identifies the result |
 | --- | --- | --- |
@@ -12,16 +12,25 @@ The three 2023 partitions have fixed roles. January fits the encoder and estimat
 | Manual training | `module02/output/` | `train.pkl`, `val.pkl`, `test.pkl`, `dv.pkl` and `data_audit.json`. Preprocessing replaces these files. |
 | Tuning | MLflow experiment `random-forest-hyperopt` | A parent run identifies one search. Its children record parameters, validation RMSE and the same audit digest. |
 | Selected model | MLflow experiment `random-forest-best-models` | `study_id` and `source_hpo_run_id` link to the search and winning trial. The run stores `lineage/data_audit.json`, `val_rmse`, `test_rmse` and a pipeline. |
-| Orchestrated training | `module03/output/<flow-id>/` and MLflow experiment `taxi-training-pipeline` | The `prefect_flow_run_id` tag links to local outputs. The run stores `lineage/manifest.json`, `val_rmse` and a pipeline. |
+| Orchestrated training | `module03/output/<train-month>/<fingerprint>/` and MLflow experiment `taxi-training-pipeline` | The `pipeline_fingerprint` tag identifies the local partition. The run stores `lineage/manifest.json`, `val_rmse` and a pipeline. |
 | Release evaluation | MLflow experiment `green-replay-evaluation` | `evaluation.json` records the compared versions, file hashes, row counts, segment RMSE, thresholds and reasons for rejection. |
 
 [Selection](../../module02/study.py) requires a completed study for the current contract and audit. It checks the local matrices and encoder against their hashes and checks source and environment provenance. Only finished child trials with matching tags and finite nonnegative validation RMSE qualify. [Registration](../../module02/register_model.py) refits the winner and checks that it reproduces the validation score before recording holdout error.
 
 ### How the Prefect fingerprint works
 
-[Manifest schema 3](../../module03/pipeline.py) lists 11 files with sizes and SHA-256 hashes. These comprise three input partitions, three scripts and five generated artifacts. The embedded audit also records [shared source hashes and the runtime](../../src/mlops_zoomcamp/provenance.py), including the lockfile digest. A Git revision is recorded when available.
+The [schema 4 manifest](../../module03/pipeline.py) separates the identity of a training window from the integrity of its results.
 
-[Registration](../../module03/reliability.py) uses a fingerprint of the inputs, scripts, parameters and recorded environment, including the shared code digest. Different output directories and Git revisions alone do not change it. A rerun still trains and logs a new run. Reusing a version means the registry found matching inputs. Compare the output hashes separately when investigating reproducibility.
+| Field | What it establishes |
+| --- | --- |
+| `periods`, `files`, `model_params`, `environment` | Inputs to the fingerprint include the training, validation and test months, three Parquet hashes, three script hashes, model parameters, shared source and runtime digests, and the explicit `uv.lock` hash. |
+| `outputs` | Sizes and SHA-256 hashes for the three matrices, encoder and data audit. The MLflow tag `outputs_sha256` covers this map. |
+| `data_audit` | Per-split row counts and exclusions, source hashes, encoder mapping and [runtime details](../../src/mlops_zoomcamp/provenance.py). |
+| `git_revision` | Checkout revision at publication when available. An unrelated commit leaves the fingerprint unchanged. |
+
+The [partition lock](../../module03/reliability.py) covers the full attempt. A new window builds in a hidden staging directory and publishes by renaming the validated directory on the same filesystem. An interrupted staging directory can be rebuilt. A damaged published directory stops the flow.
+
+Within the selected MLflow experiment, `partition_key` combines the model name with the fingerprint. The first attempt creates the run. A retry checks the output hashes against that run, resumes an incomplete model or reuses the ready model, and reconciles registration by fingerprint when requested. The tags `prefect_flow_run_id` and `latest_prefect_flow_run_id` identify the first and latest attempts. The local manifest and MLflow artifact share the same contents. See [recovery](../operations/runbooks/pipeline-failure.md) for ambiguous writes.
 
 ## Trace a served model
 

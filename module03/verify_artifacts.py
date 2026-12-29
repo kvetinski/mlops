@@ -64,6 +64,15 @@ def main() -> None:
     print(f"  Schema version: {manifest['schema_version']}")
     print(f"  Git revision:   {manifest.get('git_revision')}")
     print(f"  Hashed files:   {len(manifest['files'])}")
+    if manifest["schema_version"] == 4:
+        from mlops_zoomcamp.provenance import digest
+
+        print("  Periods:", manifest["periods"])
+        print("  Fingerprint:", manifest["pipeline_fingerprint"])
+        print("  Output files:", len(manifest["outputs"]))
+        if digest(manifest["outputs"]) != run.data.tags.get("outputs_sha256"):
+            raise ValueError("Output hashes differ from the logged run")
+        print("  Last flow:", run.data.tags.get("latest_prefect_flow_run_id"))
     print(f"  Location:       {downloaded}")
 
 

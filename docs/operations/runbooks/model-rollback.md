@@ -20,11 +20,11 @@ If the API is running, also record its actual version and retain the image tag o
 curl --noproxy '*' -fsS http://127.0.0.1:8001/health
 ```
 
-On a new registry, [register a version](../../../module02/README.md#tune-and-register) first. Only if `champion` is absent, initialize it with `python -m module02.release bootstrap --candidate 1`. Bootstrap checks the February absolute limit and requires both route segments. There is no rollback target yet.
+On a new registry, [register a version](../../../module02/README.md#tune-and-register) first. Only if `champion` is absent, initialize it with `python -m module02.release bootstrap --candidate 1`. Bootstrap checks the validation limit and requires both route segments. There is no rollback target yet.
 
 ## Compare and promote
 
-Keep the matching January through March 2023 Parquet files in `module02/data/`. The comparison logs scores without changing any aliases.
+Keep all three matching Parquet files in `module02/data/`. The comparison reads the window from model metadata and logs scores without changing any aliases. Earlier bundled models without period metadata use January–March 2023. Both versions must use the same window and matching hashes for the splits under evaluation. Cross-window promotion needs a separate evaluation design.
 
 ```bash
 python -m module02.release compare --candidate 2
@@ -32,11 +32,11 @@ python -m module02.release compare --candidate 2
 
 Inspect `evaluation.json` in the printed MLflow run under `green-replay-evaluation`. Check input hashes, numeric versions, segment sizes and [measured error](../../experiments/model-selection.md). The candidate must satisfy all of these local exercise rules.
 
-- Both versions must accept the replay contract, match the input files for the evaluated splits and use the January route vocabulary. Each trip needs one finite prediction. Both seen and unseen routes must occur.
-- February overall RMSE must be at most **5.5 minutes** and strictly lower than the champion's.
-- Neither February segment may regress by more than **0.10 minutes**. This illustrative tolerance allows up to six seconds of extra RMSE per segment. A production limit needs a decision about the cost of errors.
+- Both versions must accept the replay contract, match the input files for the evaluated splits and use the training month's route vocabulary. Each trip needs one finite prediction. Both seen and unseen routes must occur.
+- Overall validation RMSE must be at most **5.5 minutes** and strictly lower than the champion's.
+- Neither validation segment may regress by more than **0.10 minutes**. This illustrative tolerance allows up to six seconds of extra RMSE per segment. A production limit needs a decision about the cost of errors.
 
-March results are diagnostic. Promotion reruns February evaluation and checks the expected champion under a local lock. A rejected score exits nonzero and leaves aliases unchanged. For an eligible candidate, run the following.
+Holdout results are diagnostic. Promotion reruns validation and checks the expected champion under a local lock. A rejected score exits nonzero and leaves aliases unchanged. For an eligible candidate, run the following.
 
 ```bash
 python -m module02.release promote --candidate 2 --expect 1

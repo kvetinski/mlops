@@ -20,9 +20,9 @@ flowchart TD
     Service --> Minutes[Estimated minutes]
 ```
 
-**Two training paths share preprocessing.** [Module 2](../../module02/README.md) tunes hyperparameters, evaluates the selected model against the March holdout and registers it. [Module 3](../../module03/README.md) runs preprocessing inside a Prefect flow with fixed model parameters. It logs the February metric and requires both `--register` and RMSE at or below 5.5 minutes to register. The threshold demonstrates control flow. It has no business validation.
+**Two training paths share preprocessing.** [Module 2](../../module02/README.md) tunes hyperparameters, evaluates the selected model against the March holdout and registers it. [Module 3](../../module03/README.md) uses fixed model parameters and supports [scheduled windows and backfills](../../module03/README.md#backfill-a-range). It measures the second month of each window and requires both `--register` and RMSE at or below 5.5 minutes to register. The threshold demonstrates control flow. It has no business validation.
 
-**A version contains the whole [replay pipeline](../decisions/003-model-packaging.md).** Both training paths log the raw input signature, feature transformation, fitted route encoder and forest together. Registration leaves the champion unchanged. The [release command](../operations/runbooks/model-rollback.md) compares the candidate and champion on the same February trips before promotion.
+**A version contains the whole [replay pipeline](../decisions/003-model-packaging.md).** Both training paths log the raw input signature, feature transformation, fitted route encoder and forest together. Registration leaves the champion unchanged. The [release command](../operations/runbooks/model-rollback.md) compares the candidate and champion on identical validation trips from a matching window before promotion.
 
 **Serving is local.** The [packager](../../module04/package_model.py) resolves the champion or an explicit version and validates the download. [FastAPI](../../module04/api.py) loads it once at startup. The image can keep serving during a tracking-server outage. After an alias change, repackage and restart the process or rebuild and replace the container.
 

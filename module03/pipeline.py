@@ -1,16 +1,8 @@
-"""Module 3: local Prefect + MLflow pipeline with reliability safeguards.
+"""Train a recoverable Green Taxi window. See python -m module03.pipeline --help."""
 
-Run from the repository root:
-    python module03/pipeline.py
-    python module03/pipeline.py --register
-
-Needs the existing 2023 Green Taxi Parquet files, Prefect API :4200,
-and MLflow tracking server :5000. Pickle input must be trusted.
-"""
-
-import argparse
 import json
 import pickle
+import shutil
 import subprocess
 import sys
 from importlib.metadata import version
@@ -31,8 +23,13 @@ from mlops_zoomcamp.config import (
     PIPELINE_EXPERIMENT,
     TRACKING_URI,
 )
-from mlops_zoomcamp.green_data import CONTRACT_VERSION, SPLITS
-from mlops_zoomcamp.provenance import file_digest, green_provenance
+from mlops_zoomcamp.green_data import (
+    CONTRACT_VERSION,
+    DEFAULT_TRAIN_MONTH,
+    shift_month,
+    window,
+)
+from mlops_zoomcamp.provenance import digest, file_digest, green_provenance
 from mlops_zoomcamp.registry import log_replay
 
 if __package__:
@@ -79,15 +76,10 @@ def should_retry_health_check(_task, _task_run, state) -> bool:
     persist_result=False,
     log_prints=True,
 )
-def preprocess_data(output_dir: str) -> None:
-    for month in SPLITS.values():
-        path = RAW_DATA_DIR / f"green_tripdata_{month}.parquet"
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing raw data: {path}")
-    if not PREPROCESS_SCRIPT.is_file():
-        raise FileNotFoundError(PREPROCESS_SCRIPT)
-
-    Path(output_dir).mkdir(parents=True, exist_ok=False)
+def preprocess_data(
+    output_dir: str, train_month: str, timeout: int, lock_fd: int
+) -> None:
+    # Keep the partition lock in the subprocess if its parent is killed mid-write.
     subprocess.run(
         [
             sys.executable,
@@ -96,71 +88,109 @@ def preprocess_data(output_dir: str) -> None:
             str(RAW_DATA_DIR),
             "--dest_path",
             output_dir,
+            "--train-month",
+            train_month,
         ],
         cwd=PROJECT_DIR,
         check=True,
+        timeout=timeout,
+        pass_fds=(lock_fd,),
     )
-    print(f"Preprocessing completed in {output_dir}")
 
 
-@task(name="validate-datasets", retries=0, cache_policy=NO_CACHE)
-def validate_datasets(output_dir: str) -> None:
-    for filename in EXPECTED_OUTPUTS:
-        path = Path(output_dir) / filename
-        if not path.is_file() or path.stat().st_size == 0:
-            raise ValueError(f"Missing or empty preprocessed artifact: {path}")
+def file_info(path: Path) -> dict:
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    if path.stat().st_size == 0:
+        raise ValueError(f"Empty file: {path}")
+    return {"sha256": file_digest(path), "size_bytes": path.stat().st_size}
 
 
-@task(name="capture-lineage", retries=0, cache_policy=NO_CACHE, persist_result=False)
-def capture_lineage(output_dir: str) -> dict:
-    audit = json.loads((Path(output_dir) / "data_audit.json").read_text())
-    if audit["contract"] != CONTRACT_VERSION:
-        raise ValueError("Unexpected Green Taxi contract")
+def input_manifest(train_month: str) -> dict:
+    periods = window(train_month)
     provenance = green_provenance(PROJECT_DIR)
-    if any(audit.get(key) != value for key, value in provenance.items()):
-        raise ValueError("Preprocessing source or environment changed")
     paths = [
-        RAW_DATA_DIR / f"green_tripdata_{month}.parquet" for month in SPLITS.values()
+        RAW_DATA_DIR / f"green_tripdata_{month}.parquet" for month in periods.values()
     ]
-    paths += [Path(output_dir) / name for name in EXPECTED_OUTPUTS]
     paths += [
         PREPROCESS_SCRIPT,
         Path(__file__).resolve(),
         Path(__file__).with_name("reliability.py"),
     ]
     manifest = {
-        "schema_version": 3,
-        "data_audit": audit,
+        "schema_version": 4,
+        "periods": periods,
         "git_revision": git_revision(),
         "model_params": MODEL_PARAMS,
         "environment": {
-            "source_sha256": audit["source_sha256"],
-            "environment_sha256": audit["environment_sha256"],
+            "source_sha256": provenance["source_sha256"],
+            "environment_sha256": provenance["environment_sha256"],
+            "uv_lock_sha256": provenance["environment"]["uv_lock_sha256"],
             "python": sys.version.split()[0],
             "scikit-learn": version("scikit-learn"),
             "mlflow": version("mlflow"),
             "prefect": version("prefect"),
         },
-        "files": {},
+        "files": {
+            path.relative_to(PROJECT_DIR).as_posix(): file_info(path) for path in paths
+        },
     }
-    for path in paths:
-        if not path.is_file():
-            raise FileNotFoundError(path)
-        key = path.relative_to(PROJECT_DIR).as_posix()
-        manifest["files"][key] = {
-            "sha256": file_digest(path),
-            "size_bytes": path.stat().st_size,
-        }
-    for split, month in SPLITS.items():
-        key = f"module02/data/green_tripdata_{month}.parquet"
-        if manifest["files"][key]["sha256"] != audit["splits"][split]["sha256"]:
-            raise ValueError(f"{split} input changed after preprocessing")
-    for name in EXPECTED_OUTPUTS:
-        if name.endswith(".pkl"):
-            key = (Path(output_dir) / name).relative_to(PROJECT_DIR).as_posix()
-            if manifest["files"][key]["sha256"] != audit["artifacts"][name]:
-                raise ValueError(f"{name} changed after preprocessing")
     manifest["pipeline_fingerprint"] = reliability.fingerprint_from_manifest(manifest)
+    return manifest
+
+
+@task(name="capture-lineage", retries=0, cache_policy=NO_CACHE, persist_result=False)
+def capture_lineage(output_dir: str, train_month: str = DEFAULT_TRAIN_MONTH) -> dict:
+    manifest = input_manifest(train_month)
+    outputs = {name: file_info(Path(output_dir) / name) for name in EXPECTED_OUTPUTS}
+    audit = json.loads((Path(output_dir) / "data_audit.json").read_text())
+    if audit["contract"] != CONTRACT_VERSION:
+        raise ValueError("Unexpected Green Taxi contract")
+    if any(audit.get(k) != v for k, v in green_provenance(PROJECT_DIR).items()):
+        raise ValueError("Preprocessing source or environment changed")
+    for split, month in manifest["periods"].items():
+        key = f"module02/data/green_tripdata_{month}.parquet"
+        row = audit["splits"][split]
+        if row["month"] != month or manifest["files"][key]["sha256"] != row["sha256"]:
+            raise ValueError(f"{split} input changed after preprocessing")
+    for name, info in outputs.items():
+        if name.endswith(".pkl") and info["sha256"] != audit["artifacts"][name]:
+            raise ValueError(f"{name} changed after preprocessing")
+    return {**manifest, "data_audit": audit, "outputs": outputs}
+
+
+def prepare_partition(target: Path, inputs: dict, timeout: int, lock_fd: int) -> dict:
+    """Called while holding the fingerprint lock. Publish only a validated directory."""
+    month = inputs["periods"]["train"]
+    key = inputs["pipeline_fingerprint"]
+    if target.exists():
+        saved = json.loads((target / "manifest.json").read_text())
+        current = capture_lineage(str(target), month)
+        if (
+            saved["pipeline_fingerprint"] != key
+            or current["pipeline_fingerprint"] != key
+        ):
+            raise ValueError("Partition inputs changed while waiting for the lock")
+        if reliability.fingerprint_from_manifest(saved) != key or any(
+            saved[k] != current[k] for k in ("outputs", "data_audit")
+        ):
+            raise ValueError(f"Published partition failed integrity checks: {target}")
+        print(f"Reusing verified partition {target}")
+        return saved
+
+    stage = target.with_name(f".{key}.partial")
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    preprocess_data(str(stage), month, timeout, lock_fd)
+    manifest = capture_lineage(str(stage), month)
+    if manifest["pipeline_fingerprint"] != key:
+        raise ValueError("Inputs changed during preprocessing. Rerun the window.")
+    (stage / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n"
+    )
+    stage.rename(target)
+    print(f"Published partition {target}")
     return manifest
 
 
@@ -202,110 +232,213 @@ def quality_gate(rmse: float) -> bool:
     cache_policy=NO_CACHE,
     log_prints=True,
 )
-def check_mlflow_availability() -> None:
+def check_mlflow_availability(request_timeout: int = 5) -> None:
     # Read-only check; safe to retry. Registration itself is never auto-retried.
-    response = requests.get(f"{TRACKING_URI}/health", timeout=5)
+    response = requests.get(f"{TRACKING_URI}/health", timeout=request_timeout)
     response.raise_for_status()
     print("MLflow tracking server is reachable")
 
 
-@task(
-    name="log-and-optionally-register",
-    retries=0,
-    cache_policy=NO_CACHE,
-    persist_result=False,
-    log_prints=True,
-)
-def record_experiment(
-    model: RandomForestRegressor,
-    rmse: float,
-    accepted: bool,
-    register: bool,
-    lineage: dict,
-    output_dir: str,
-    flow_id: str,
-) -> dict:
-    mlflow.set_tracking_uri(TRACKING_URI)
-    mlflow.set_experiment(PIPELINE_EXPERIMENT)
-
-    with mlflow.start_run(run_name=f"prefect-{flow_id[:8]}") as run:
-        mlflow.log_params(MODEL_PARAMS)
-        mlflow.log_metric("val_rmse", rmse)
-        mlflow.set_tags(
-            {
-                "orchestrator": "prefect",
-                "prefect_flow_run_id": flow_id,
-                "pipeline_fingerprint": lineage["pipeline_fingerprint"],
-                "quality_gate_passed": str(accepted).lower(),
-                "registration_requested": str(register).lower(),
-                "data_contract": CONTRACT_VERSION,
-                "training_period": SPLITS["train"],
-                "validation_period": SPLITS["val"],
-            }
+def find_run(client, experiment_id, key):
+    runs = client.search_runs(
+        [experiment_id], filter_string=f"tags.partition_key = '{key}'", max_results=2
+    )
+    if len(runs) > 1:
+        raise RuntimeError(
+            "Multiple runs for one partition. Inspect MLflow before retrying."
         )
-        mlflow.log_dict(lineage, "lineage/manifest.json")
-        with (Path(output_dir) / "dv.pkl").open("rb") as stream:
-            encoder = pickle.load(stream)
-        model_uri = log_replay(encoder, model, lineage["data_audit"])
-        run_id = run.info.run_id
-        result = {
-            "run_id": run_id,
-            "model_uri": model_uri,
-            "registered_version": None,
-            "created_new_version": False,
-        }
+    return runs[0] if runs else None
 
-        if accepted and register:
-            client = MlflowClient(tracking_uri=TRACKING_URI)
-            version_info, created = reliability.register_once(
-                client=client,
-                register_fn=mlflow.register_model,
-                model_name=MODEL_NAME,
-                model_uri=model_uri,
-                fingerprint=lineage["pipeline_fingerprint"],
-                run_id=run_id,
-                flow_id=flow_id,
-                lock_dir=LOCK_DIR,
+
+def logged_model(client, experiment_id, run_id):
+    models = client.search_logged_models(
+        experiment_ids=[experiment_id],
+        filter_string=f"source_run_id = '{run_id}'",
+        max_results=2,
+    )
+    if len(models) > 1:
+        raise RuntimeError(
+            "Multiple models for one run. Inspect MLflow before retrying."
+        )
+    return models[0] if models else None
+
+
+@task(name="log-replay", retries=0, cache_policy=NO_CACHE, persist_result=False)
+def record_experiment(model, rmse, accepted, lineage, output_dir, run_id, model_id):
+    client = MlflowClient()
+    run = client.get_run(run_id)
+    with (Path(output_dir) / "dv.pkl").open("rb") as stream:
+        encoder = pickle.load(stream)
+    linked = run.outputs and any(
+        item.model_id == model_id for item in run.outputs.model_outputs
+    )
+    if linked:
+        # MLflow inserts the run-to-model link before uploading artifacts. Logging
+        # inside this active run again would violate the link's unique constraint.
+        model_uri = log_replay(encoder, model, lineage["data_audit"], model_id=model_id)
+        client.set_tag(run_id, "logged_model_uri", model_uri)
+        client.set_terminated(run_id, status="FINISHED")
+    else:
+        with mlflow.start_run(run_id=run_id):
+            mlflow.log_params(MODEL_PARAMS)
+            if "val_rmse" not in run.data.metrics:
+                mlflow.log_metric("val_rmse", rmse)
+            mlflow.set_tag("quality_gate_passed", str(accepted).lower())
+            mlflow.log_dict(lineage, "lineage/manifest.json")
+            model_uri = log_replay(
+                encoder, model, lineage["data_audit"], model_id=model_id
             )
-            result["registered_version"] = str(version_info.version)
-            result["created_new_version"] = created
+            mlflow.set_tag("logged_model_uri", model_uri)
+    return model_uri
 
-        mlflow.set_tags(
-            {
-                "registered_version": result["registered_version"] or "none",
-                "created_new_version": str(result["created_new_version"]).lower(),
-                "logged_model_uri": model_uri,
-            }
+
+@task(name="register-model", retries=0, cache_policy=NO_CACHE)
+def register_model(model_uri, fingerprint, run_id, flow_id, timeout):
+    version_info, created = reliability.register_once(
+        client=MlflowClient(tracking_uri=TRACKING_URI),
+        register_fn=mlflow.register_model,
+        model_name=MODEL_NAME,
+        model_uri=model_uri,
+        fingerprint=fingerprint,
+        run_id=run_id,
+        flow_id=flow_id,
+        lock_dir=LOCK_DIR,
+        timeout=timeout,
+    )
+    return str(version_info.version), created
+
+
+def run_partition(lineage, target, flow_id, register, timeout):
+    mlflow.set_tracking_uri(TRACKING_URI)
+    client = MlflowClient()
+    with reliability.local_registry_lock(
+        LOCK_DIR, "experiment:" + PIPELINE_EXPERIMENT, timeout
+    ):
+        experiment = mlflow.set_experiment(PIPELINE_EXPERIMENT)
+    fingerprint = lineage["pipeline_fingerprint"]
+    key = digest([MODEL_NAME, fingerprint])
+    existing = find_run(client, experiment.experiment_id, key)
+    outputs_hash = digest(lineage["outputs"])
+    if existing and existing.data.tags.get("outputs_sha256") != outputs_hash:
+        raise ValueError("Generated outputs differ from the recorded MLflow run")
+    run = existing or client.create_run(
+        experiment.experiment_id,
+        run_name=f"green-{lineage['periods']['train']}-{fingerprint[:8]}",
+        tags={
+            "partition_key": key,
+            "pipeline_fingerprint": fingerprint,
+            "outputs_sha256": outputs_hash,
+            "prefect_flow_run_id": flow_id,
+            "orchestrator": "prefect",
+            "model_name": MODEL_NAME,
+            "data_contract": CONTRACT_VERSION,
+            "training_period": lineage["periods"]["train"],
+            "validation_period": lineage["periods"]["val"],
+            "test_period": lineage["periods"]["test"],
+            "registration_requested": str(register).lower(),
+            "registered_version": "none",
+            "created_new_version": "false",
+        },
+    )
+    run_id = run.info.run_id
+    client.set_tag(run_id, "latest_prefect_flow_run_id", flow_id)
+    logged = (
+        logged_model(client, experiment.experiment_id, run_id) if existing else None
+    )
+    reused = logged is not None and logged.status == "READY"
+    if reused:
+        rmse = run.data.metrics["val_rmse"]
+        accepted = quality_gate(rmse)
+        model_uri = f"models:/{logged.model_id}"
+        if run.info.status != "FINISHED" or "logged_model_uri" not in run.data.tags:
+            client.set_tag(run_id, "logged_model_uri", model_uri)
+            client.set_terminated(run_id, status="FINISHED")
+        print(f"Reusing logged model {model_uri}")
+    else:
+        if run.info.status == "FINISHED":
+            raise RuntimeError(
+                "Completed run lacks a ready model. Inspect MLflow before retrying."
+            )
+        try:
+            model = train_model.with_options(timeout_seconds=timeout)(str(target))
+            rmse = evaluate_model.with_options(timeout_seconds=timeout)(
+                model, str(target)
+            )
+            accepted = quality_gate(rmse)
+        except Exception:
+            client.set_terminated(run_id, status="FAILED")
+            raise
+        model_uri = record_experiment.with_options(timeout_seconds=timeout)(
+            model,
+            rmse,
+            accepted,
+            lineage,
+            str(target),
+            run_id,
+            logged.model_id if logged else None,
         )
-        print(result)
-        return result
+    registered, created = None, False
+    if register:
+        client.set_tag(run_id, "registration_requested", "true")
+        if accepted:
+            registered, created = register_model.with_options(timeout_seconds=timeout)(
+                model_uri, fingerprint, run_id, flow_id, timeout
+            )
+            client.set_tag(run_id, "registered_version", registered)
+            client.set_tag(run_id, "created_new_version", str(created).lower())
+    result = {
+        "rmse": rmse,
+        "accepted": accepted,
+        "output_dir": str(target),
+        "run_id": run_id,
+        "model_uri": model_uri,
+        "reused_model": reused,
+        "registered_version": registered,
+        "created_new_version": created,
+    }
+    print(result)
+    return result
 
 
 @flow(name="green-taxi-training-pipeline", log_prints=True, retries=0)
-def training_pipeline(register: bool = False) -> dict:
+def training_pipeline(
+    register: bool = False,
+    train_month: str | None = DEFAULT_TRAIN_MONTH,
+    lag_months: int = 0,
+    health_retries: int = 2,
+    request_timeout: int = 5,
+    timeout_seconds: int = 300,
+) -> dict:
     flow_id = str(flow_run.id)
-    if not flow_id or flow_id == "None":
-        raise RuntimeError("This pipeline requires a Prefect flow-run ID")
-    work_dir = str(reliability.output_dir_for(OUTPUT_ROOT, flow_id))
-    preprocess_data(work_dir)
-    validate_datasets(work_dir)
-    lineage = capture_lineage(work_dir)
-    model = train_model(work_dir)
-    rmse = evaluate_model(model, work_dir)
-    accepted = quality_gate(rmse)
-    check_mlflow_availability()
-    result = record_experiment(
-        model, rmse, accepted, register, lineage, work_dir, flow_id
-    )
-    return {"rmse": rmse, "accepted": accepted, "output_dir": work_dir, **result}
+    if (
+        min(request_timeout, timeout_seconds) <= 0
+        or lag_months < 0
+        or not 0 <= health_retries <= 50
+    ):
+        raise ValueError(
+            "Expected positive timeouts, nonnegative lag and 0 to 50 retries"
+        )
+    if train_month is None:
+        train_month = shift_month(
+            flow_run.scheduled_start_time.strftime("%Y-%m"), -3 - lag_months
+        )
+    inputs = input_manifest(train_month)
+    fingerprint = inputs["pipeline_fingerprint"]
+    target = OUTPUT_ROOT / train_month / fingerprint
+    delays = [min(2 + 3 * attempt, 30) for attempt in range(health_retries)]
+    check_mlflow_availability.with_options(
+        retries=health_retries, retry_delay_seconds=delays or 0
+    )(request_timeout)
+    with reliability.local_registry_lock(
+        LOCK_DIR, "partition:" + fingerprint, timeout_seconds
+    ) as fd:
+        lineage = prepare_partition(target, inputs, timeout_seconds, fd)
+        return run_partition(lineage, target, flow_id, register, timeout_seconds)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--register",
-        action="store_true",
-        help="Register if quality gate passes; repeat data/code reuses existing version",
-    )
-    args = parser.parse_args()
-    training_pipeline(register=args.register)
+    if __package__:
+        from .orchestration import main
+    else:
+        from orchestration import main
+    main(training_pipeline)

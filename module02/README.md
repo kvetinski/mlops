@@ -112,7 +112,7 @@ Selection lists up to five eligible children of that study. Registration refits 
 
 ### Verify and release
 
-Take the numeric version from the printed model URI. The example uses version 1 from an empty registry. Verification runs the registered pipeline on the original March Parquet and checks the result against the training run's `test_rmse`. The [Prefect flow](../module03/README.md) logs February only.
+Take the numeric version from the printed model URI. The example uses version 1 from an empty registry. Verification runs the registered pipeline on the original March Parquet and checks the result against the training run's `test_rmse`. The [Prefect flow](../module03/README.md) logs validation RMSE only. Its default validation period is February 2023.
 
 ```bash
 TAXI_MODEL_VERSION=1 python module02/verify_model.py

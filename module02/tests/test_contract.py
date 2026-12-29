@@ -193,7 +193,9 @@ def test_lineage_checks_inputs_and_fingerprints_the_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "__file__", str(tmp_path / "module03/pipeline.py"))
     prepare_replay(raw, output)
     before = pipeline.capture_lineage.fn(str(output))
-    assert before["schema_version"] == 3
+    assert before["schema_version"] == 4
+    assert before["environment"]["uv_lock_sha256"] == file_digest(tmp_path / "uv.lock")
+    assert len(before["files"]) == 6 and len(before["outputs"]) == 5
     encoder = output / "dv.pkl"
     original = encoder.read_bytes()
     encoder.write_bytes(b"wrong encoder")

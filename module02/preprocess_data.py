@@ -10,9 +10,10 @@ from sklearn.feature_extraction import DictVectorizer
 
 from mlops_zoomcamp.green_data import (
     CONTRACT_VERSION,
-    SPLITS,
+    DEFAULT_TRAIN_MONTH,
     GreenMonth,
     load_month,
+    window,
 )
 from mlops_zoomcamp.provenance import file_digest, green_provenance
 from mlops_zoomcamp.replay import encoder_digest, replay_records
@@ -20,16 +21,18 @@ from mlops_zoomcamp.replay import encoder_digest, replay_records
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_splits(raw_data_path: Path, *, comparison=False):
+def load_splits(
+    raw_data_path: Path, *, comparison=False, train_month=DEFAULT_TRAIN_MONTH
+):
     months = {}
     audit = {
         "contract": CONTRACT_VERSION,
         **green_provenance(ROOT, comparison=comparison),
         "splits": {},
     }
-    for split, month in SPLITS.items():
+    for split, month in window(train_month).items():
         path = raw_data_path / f"green_tripdata_{month}.parquet"
-        data = load_month(path, split)
+        data = load_month(path, split, month=month)
         months[split] = data
         audit["splits"][split] = {
             "month": month,
@@ -40,11 +43,13 @@ def load_splits(raw_data_path: Path, *, comparison=False):
     return months, audit
 
 
-def check_splits(months: dict[str, GreenMonth]) -> None:
+def check_splits(
+    months: dict[str, GreenMonth], train_month=DEFAULT_TRAIN_MONTH
+) -> None:
     for split, data in months.items():
         if data.replay.empty:
             raise ValueError(
-                f"{split} ({SPLITS[split]}) has no eligible replay rows. "
+                f"{split} ({window(train_month)[split]}) has no eligible replay rows. "
                 f"Violations: {data.reasons}"
             )
 
@@ -62,9 +67,11 @@ def write_report(path: Path, report: dict) -> None:
     )
 
 
-def prepare_replay(raw_data_path: Path, dest_path: Path) -> None:
-    months, audit = load_splits(raw_data_path)
-    check_splits(months)
+def prepare_replay(
+    raw_data_path: Path, dest_path: Path, train_month=DEFAULT_TRAIN_MONTH
+) -> None:
+    months, audit = load_splits(raw_data_path, train_month=train_month)
+    check_splits(months, train_month)
     dest_path.mkdir(parents=True, exist_ok=True)
     dv = DictVectorizer()
     for split, data in months.items():
@@ -86,9 +93,10 @@ def prepare_replay(raw_data_path: Path, dest_path: Path) -> None:
 @click.command()
 @click.option("--raw_data_path", type=click.Path(path_type=Path), required=True)
 @click.option("--dest_path", type=click.Path(path_type=Path), required=True)
-def run_data_prep(raw_data_path: Path, dest_path: Path):
-    """Fit the encoder on January and reuse it for February and March."""
-    prepare_replay(raw_data_path, dest_path)
+@click.option("--train-month", default=DEFAULT_TRAIN_MONTH, show_default=True)
+def run_data_prep(raw_data_path: Path, dest_path: Path, train_month: str):
+    """Fit on the training month and reuse the encoder for the next two months."""
+    prepare_replay(raw_data_path, dest_path, train_month)
 
 
 if __name__ == "__main__":

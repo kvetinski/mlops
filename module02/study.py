@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from mlops_zoomcamp.config import HPO_EXPERIMENT
-from mlops_zoomcamp.green_data import CONTRACT_VERSION
+from mlops_zoomcamp.green_data import CONTRACT_VERSION, SPLITS
 from mlops_zoomcamp.provenance import digest, file_digest, green_provenance
 
 HERE = Path(__file__).resolve().parent
@@ -26,6 +26,8 @@ def checked_audit(directory=DATA_DIR):
     if not path.is_file():
         raise ValueError("Run module02/preprocess_data.py before tuning")
     audit = json.loads(path.read_text())
+    if {k: v["month"] for k, v in audit.get("splits", {}).items()} != SPLITS:
+        raise ValueError("The tuning study requires the January–March 2023 window")
     if audit.get("contract") != CONTRACT_VERSION or any(
         audit.get(key) != value for key, value in green_provenance(HERE.parent).items()
     ):

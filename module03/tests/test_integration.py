@@ -1,7 +1,7 @@
 """Read-only live integration test (no retraining or registration).
 
 Enable with make live-pipeline.
-Requires the local Prefect and MLflow servers and at least one Step 3.7 pipeline run.
+Requires the local Prefect and MLflow servers and a completed training run.
 """
 
 import json
@@ -40,15 +40,31 @@ def test_latest_pipeline_run_has_artifacts_and_prefect_available():
         latest.info.run_id, "lineage/manifest.json"
     )
     manifest = json.loads(Path(manifest_path).read_text())
-    assert manifest["schema_version"] in {2, 3}
+    assert manifest["schema_version"] in {2, 3, 4}
     assert len(manifest["pipeline_fingerprint"]) == 64
-    if manifest["schema_version"] == 3:
+    if manifest["schema_version"] >= 3:
         audit = manifest["data_audit"]
         assert set(audit["splits"]) == {"train", "val", "test"}
         assert all(data["replay_rows"] > 0 for data in audit["splits"].values())
         for key in ("source_sha256", "environment_sha256"):
             assert len(audit[key]) == 64
             assert audit[key] == manifest["environment"][key]
-        assert len(manifest["files"]) == 11
+        if manifest["schema_version"] == 4:
+            from mlops_zoomcamp.provenance import digest
+            from module03.reliability import fingerprint_from_manifest
+
+            assert manifest["pipeline_fingerprint"] == fingerprint_from_manifest(
+                manifest
+            )
+            assert latest.data.tags["outputs_sha256"] == digest(manifest["outputs"])
+            assert (
+                manifest["environment"]["uv_lock_sha256"]
+                == audit["environment"]["uv_lock_sha256"]
+            )
+            assert len(manifest["outputs"]) == 5
+            for split, period in manifest["periods"].items():
+                assert audit["splits"][split]["month"] == period
+        else:
+            assert len(manifest["files"]) == 11
     else:
         assert len(manifest["files"]) == 10

@@ -13,14 +13,16 @@ from module03.reliability import (
     FINGERPRINT_TAG,
     fingerprint_from_manifest,
     is_retryable_health_error,
-    output_dir_for,
+    local_registry_lock,
     quality_decision,
     register_once,
 )
 
 
-def fake_manifest(output_dir="aaa", data_hash="a"):
+def fake_manifest(output_hash="f", data_hash="a"):
     return {
+        "periods": {"train": "2023-01", "val": "2023-02", "test": "2023-03"},
+        "outputs": {"train.pkl": {"sha256": output_hash}},
         "model_params": {"max_depth": 19},
         "environment": {"python": "3.12", "mlflow": "3.17.2"},
         "files": {
@@ -30,26 +32,29 @@ def fake_manifest(output_dir="aaa", data_hash="a"):
             "module02/preprocess_data.py": {"sha256": "d"},
             "module03/pipeline.py": {"sha256": "e"},
             "module03/reliability.py": {"sha256": "g"},
-            f"module03/output/{output_dir}/train.pkl": {"sha256": "f"},
         },
     }
 
 
-def test_different_runs_have_different_directories(tmp_path):
-    a, b = str(uuid4()), str(uuid4())
-    assert output_dir_for(tmp_path, a) != output_dir_for(tmp_path, b)
-    assert output_dir_for(tmp_path, a).parent == tmp_path
-    with pytest.raises(ValueError):
-        output_dir_for(tmp_path, "../../malicious")
+def test_local_locks_are_bounded_and_independent(tmp_path):
+    with local_registry_lock(tmp_path, "jan"):
+        with local_registry_lock(tmp_path, "feb"):
+            with pytest.raises(TimeoutError), local_registry_lock(tmp_path, "jan", 0):
+                pytest.fail("Same window entered twice")
+    with local_registry_lock(tmp_path, "jan", 0):
+        pass
 
 
-def test_fingerprint_ignores_run_specific_paths():
-    assert fingerprint_from_manifest(
-        fake_manifest("run-one")
-    ) == fingerprint_from_manifest(fake_manifest("run-two"))
-    assert fingerprint_from_manifest(
-        fake_manifest("run-one")
-    ) != fingerprint_from_manifest(fake_manifest("run-two", "changed"))
+def test_fingerprint_separates_inputs_from_outputs():
+    original = fingerprint_from_manifest(fake_manifest())
+    assert original == fingerprint_from_manifest(fake_manifest("different"))
+    assert original != fingerprint_from_manifest(fake_manifest(data_hash="different"))
+    changed = fake_manifest()
+    changed["environment"]["uv_lock_sha256"] = "other-lock"
+    assert original != fingerprint_from_manifest(changed)
+    changed = fake_manifest()
+    changed["periods"]["train"] = "2022-12"
+    assert original != fingerprint_from_manifest(changed)
 
 
 def test_quality_gate_rejects_invalid_values():

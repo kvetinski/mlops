@@ -2,81 +2,20 @@
 
 [Documentation](../docs/README.md) · [Pipeline failure runbook](../docs/operations/runbooks/pipeline-failure.md) · [Fingerprint and lineage](../docs/architecture/data-flow.md#how-the-prefect-fingerprint-works)
 
-A **local-first, end-to-end training workflow** built for [DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp). It orchestrates data preprocessing, Random Forest training, evaluation, experiment tracking, and *optional* model registration.
+Train a Green Taxi replay model for one three-month window, backfill a range of windows or run the flow on a schedule. All three use the same [Prefect flow](pipeline.py), local files and MLflow registry. Logging is the default. `--register` allows registration when validation RMSE is at most 5.5 minutes. Changing the champion requires a [separate release decision](../docs/operations/runbooks/model-rollback.md).
 
-**Stack:** Python 3.12, Prefect 3, MLflow 3, scikit-learn, Pandas, NYC Green Taxi trip records. No cloud account is required.
+## How a window works
 
-## Architecture
+The training month identifies three consecutive source files. The [replay contract](../docs/governance/data-contracts.md#green-taxi-training-data) determines which rows qualify. The forest uses [fixed parameters](../src/mlops_zoomcamp/config.py) with 11 trees, maximum depth 19 and seed 42.
 
-```text
-  NYC Green Taxi data, 2023-01/02/03 (local Parquet)
-                         |
-                         v
-                  Prefect flow run
-                         |
-              +----------v------------+
-              | preprocess and check  | -> private output/<flow-run-id>/
-              +----------+------------+
-                         |
-                         v
-                 lineage manifest
-             (SHA-256 + environment)
-                         |
-                         v
-                 train Random Forest
-                         |
-                         v
-              evaluate on February data
-                         |
-                         v
-              quality gate: RMSE <= 5.5
-                         |
-                         v
-              MLflow run + model artifact
-                         |
-               --register requested?
-                         |
-             yes AND gate passed
-                         |
-                         v
-       registration lock + fingerprint check
-                         |
-              create or reuse model version
-```
+| Training month | Validation | Reserved holdout | Validation rides | RMSE in minutes |
+| --- | --- | --- | ---: | ---: |
+| January 2023 (default) | February 2023 | March 2023 | 60,782 | 4.8783 |
+| February 2023 | March 2023 | April 2023 | 67,168 | 5.0293 |
 
-Each run logs a [complete replay pipeline](../docs/decisions/003-model-packaging.md) with the same three input fields as the tuned model. Use `--register` to create or reuse a version when February RMSE is at most 5.5 minutes. This local threshold illustrates a quality check. Changing the champion requires a separate [release decision](../docs/operations/runbooks/model-rollback.md).
+These windows overlap. March serves different roles and has different label cutoffs in each. The scores describe separate training runs. Use identical evaluation rows to [compare models](../docs/experiments/model-selection.md).
 
-## Dataset, model, and reported results
-
-| Part       | Source                   | Role                                 |
-| ---------- | ------------------------ | ------------------------------------ |
-| Train      | Green Taxi January 2023  | Fit model                            |
-| Validation | Green Taxi February 2023 | Evaluation / quality gate            |
-| Test       | Green Taxi March 2023    | Reserved final holdout from Module 2 |
-
-Feature engineering creates a pickup/dropoff category and includes trip distance. The selected Random Forest uses 11 trees, depth 19, `min_samples_leaf=2`, `min_samples_split=2`, and `random_state=42`.
-
-With the [green-v1 replay rules](../docs/experiments/pickup-time-feature-comparison.md), the local Prefect run scored **4.8783 minutes RMSE** on 60,782 February rides. The original Module 2 validation score of 5.3354 minutes used a different population.
-
-Each output directory includes `data_audit.json`. The flow verifies the preprocessing code, runtime and raw data against the audit before training. It stores the audit inside the MLflow lineage manifest. The fingerprint includes the shared source and runtime digests, including the hash of `uv.lock`. Generated outputs have their own hashes and do not affect registration deduplication.
-
-## Layout
-
-```text
-module03/
-  pipeline.py               # Prefect flow: preprocessing -> model -> MLflow
-  reliability.py            # fingerprint, quality gate, local registry lock
-  verify_artifacts.py       # inspect run artifacts via MLflow API
-  failure_lab.py            # transient/permanent/rejected simulations
-  tests/
-    test_reliability.py     # pure/offline tests
-    test_integration.py     # read-only live service integration test
-  run_checks.sh             # run preflight, tests, optional live verification
-  output/                   # generated per-run artifacts (gitignored)
-  .locks/                   # local registry coordination (gitignored)
-```
-
-The preprocessing implementation comes from `module02/preprocess_data.py`; it is executed as a subprocess with the active Python interpreter.
+A first run validates the inputs, builds and publishes the matrices, trains the forest, evaluates it and logs a [complete replay pipeline](../docs/decisions/003-model-packaging.md). A repeat checks the input fingerprint and output hashes, then resumes incomplete work or reuses the ready model. Each attempt gets a Prefect flow ID. Matching runs share the MLflow run and output directory.
 
 ## First-time local setup
 
@@ -115,7 +54,7 @@ prefect server start
 ```bash
 source .venvs/green/bin/activate
 export PREFECT_API_URL=http://127.0.0.1:4200/api
-python -m module03.pipeline                # log a new run
+python -m module03.pipeline                # train or reuse the default window
 python module03/verify_artifacts.py        # inspect manifest in latest run
 ```
 
@@ -127,7 +66,40 @@ To explicitly request registration:
 python -m module03.pipeline --register
 ```
 
-When inputs, code, configuration and recorded environment match an earlier fingerprint, the local registry guard attempts to reuse the existing version instead of creating another. Every invocation still preprocesses and retrains; it does **not** cache the fitted model.
+Use `python -m module03.pipeline --help` for [CLI options](orchestration.py). Set `MLFLOW_TRACKING_URI` and `TAXI_MODEL_NAME` consistently across retries. The defaults are `http://127.0.0.1:5000` and `nyc-green-taxi-rf`.
+
+## Backfill a range
+
+Run from Terminal C. For the second window, add April to the three setup files. A range specifies the first and last **training** months, inclusive. The last window needs two additional months of data.
+
+```bash
+file=green_tripdata_2023-04.parquet
+curl -fL --retry 3 -o "module02/data/$file" "https://d37ci6vzurychx.cloudfront.net/trip-data/$file"
+python -m module03.pipeline --train-month 2023-02
+python -m module03.pipeline --backfill 2023-01 2023-02 --concurrency 2
+```
+
+Each month runs in its own process. A backfill attempts the remaining months after a failure and exits nonzero listing failed months. Rerun the range after fixing the cause. Matching published outputs and ready models are reused. Add `--register` to request registration for every passing month.
+
+## Schedule monthly training
+
+Start this optional local runner from Terminal C with Prefect and MLflow running. The runner needs read access to every required Parquet file. Provision the data separately.
+
+```bash
+python -m module03.pipeline --serve --cron '0 6 1 * *' --lag-months 2 --concurrency 1
+```
+
+This creates or updates the Prefect deployment `green-taxi-training-pipeline/monthly-replay`. The default cron runs at 06:00 UTC on the first day of each month. With zero lag it uses the three months before the scheduled start month. For a June 1 run, zero lag selects March–May. The example skips two more months for delivery time and selects January–March. A late start preserves the planned window. Stop the foreground runner with Ctrl+C to pause its schedule.
+
+| Option | Default | Scope |
+| --- | ---: | --- |
+| `--concurrency` | 1 | Maximum simultaneous child processes per backfill or simultaneous runs for this Prefect deployment |
+| `--lag-months` | 0 | Additional closed months to skip in scheduled mode |
+| `--health-retries` | 2 | Extra attempts for transient MLflow health errors, delayed 2 and 5 seconds by default |
+| `--request-timeout` | 5 | Seconds per MLflow health request |
+| `--timeout-seconds` | 300 | Seconds for each lock wait, preprocessing subprocess, training, evaluation, logging or registration task |
+
+Task timeouts do not bound the entire flow. Prefect may wait for blocking operations to return. A registration timeout can leave a version in MLflow. See the [recovery procedure](../docs/operations/runbooks/pipeline-failure.md) before retrying. Locks coordinate processes on one host sharing `module03/.locks/`. Independently launched backfills have separate concurrency limits.
 
 ## Validation and release checks
 
@@ -141,4 +113,4 @@ make live-pipeline
 
 For a failed flow or an unexpected registry result, follow the [recovery runbook](../docs/operations/runbooks/pipeline-failure.md). Its [practice cases](../docs/operations/runbooks/pipeline-failure.md#practice-without-training) exercise a transient outage, a permanent input failure and a quality rejection without training a model.
 
-The live integration test reads the latest pipeline run without starting training or registering a version. It supports historical schema 2 manifests and checks audit counts and digests for schema 3.
+The live check reads the latest MLflow run by creation time. It supports historical schema 2 and 3 manifests. For schema 4 it also checks the input fingerprint, window dates, lock digest and separate output hashes. Use `python module03/verify_artifacts.py --run-id "$RUN_ID"` for a reused run.
