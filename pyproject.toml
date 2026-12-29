@@ -1,0 +1,81 @@
+[project]
+name = "mlops-zoomcamp"
+version = "0.1.0"
+description = "Shared code and local environments for the NYC Taxi MLOps labs"
+requires-python = ">=3.12,<3.13"
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.12",
+    "mypy>=1.14",
+    "pre-commit>=4",
+    "requests>=2.32",
+    "types-requests",
+]
+green = [
+    {include-group = "api"},
+    "click",
+    "hyperopt==0.3.0",
+    "prefect==3.8.8",
+    "matplotlib",
+    "pyarrow==19.0.1",
+    "requests",
+    "httpx",
+]
+api = [
+    "fastapi==0.154.0",
+    "uvicorn==0.54.0",
+    "pydantic>=2",
+    "pyyaml>=6",
+    "mlflow==3.17.2",
+    "skops==0.16.0",
+    "numpy==2.1.3",
+    "pandas==2.2.3",
+    "scikit-learn==1.6.1",
+    "scipy==1.18.1",
+]
+notebook = ["jupyterlab>=4", "matplotlib", "ipykernel"]
+monitoring = [
+    "evidently==0.7.23",
+    "pandas",
+    "pyarrow",
+    "psycopg[binary]>=3.2",
+]
+batch = [
+    "boto3",
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "scikit-learn==1.5.0",
+]
+
+[tool.uv]
+conflicts = [
+    [{group = "api"}, {group = "batch"}],
+    [{group = "green"}, {group = "batch"}],
+]
+constraint-dependencies = ["python-dateutil<3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "module02/tests", "module03/tests", "module04/tests", "module05/tests", "module06/homework/tests"]
+python_files = ["test_*.py"]
+pythonpath = [".", "src"]
+addopts = "--strict-markers -m 'not integration'"
+markers = ["integration: requires explicitly started local services"]
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["course", "review", ".venvs", "*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/mlops_zoomcamp"]

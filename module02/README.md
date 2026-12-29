@@ -57,21 +57,26 @@ Target: trip duration in minutes.
 
 ## Running locally
 
-Use the Python environment described in `requirements.lock`.
-
-Download the January–March 2023 Green Taxi Parquet datasets from the NYC TLC trip data repository into `module02/data`.
-
-Preprocess the datasets:
+From the repository root, create the Green Taxi environment and download the three training and evaluation files.
 
 ```bash
+make setup-green
+source .venvs/green/bin/activate
+mkdir -p module02/data
+for month in 01 02 03; do
+  file="green_tripdata_2023-${month}.parquet"
+  curl -fL --retry 3 -o "module02/data/$file" "https://d37ci6vzurychx.cloudfront.net/trip-data/$file"
+done
 python module02/preprocess_data.py \
   --raw_data_path module02/data \
   --dest_path module02/output
 ```
 
-Start MLflow from the `module02` directory:
+Start MLflow from the repository root in a second terminal.
 
 ```bash
+source .venvs/green/bin/activate
+cd module02
 mlflow server \
   --backend-store-uri sqlite:///mlflow.db \
   --artifacts-destination ./artifacts \
@@ -79,17 +84,21 @@ mlflow server \
   --port 5000
 ```
 
-From the repository root, run:
+In the first terminal, run the experiment and inspect the registered version.
 
 ```bash
 python module02/train.py
 python module02/hpo.py
 python module02/select_model.py
 python module02/register_model.py
-python module02/verify_model.py
 ```
 
-The verification script currently references registered model version 2 from the original experiment. On a fresh installation, update its model URI to the version created locally.
+Use the version assigned by your registry. The example assumes the first registration in an empty registry. The original run used version 2. Verification checks the original test RMSE of 5.5674 minutes.
+
+```bash
+export TAXI_MODEL_VERSION=1
+python module02/verify_model.py
+```
 
 ## Engineering considerations
 

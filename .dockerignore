@@ -1,0 +1,8 @@
+# The repository-root context is used by module04/Dockerfile.
+**
+!pyproject.toml
+!uv.lock
+!src/mlops_zoomcamp/*.py
+!module04/api.py
+!module04/artifacts/model/**
+!module04/artifacts/dv.pkl

@@ -1,7 +1,6 @@
 """Run with: python -m pytest -q module03/tests/test_reliability.py"""
 
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Lock
 from time import sleep
 from types import SimpleNamespace
@@ -13,10 +12,10 @@ import requests
 from module03.reliability import (
     FINGERPRINT_TAG,
     fingerprint_from_manifest,
+    is_retryable_health_error,
     output_dir_for,
     quality_decision,
     register_once,
-    is_retryable_health_error,
 )
 
 
@@ -45,8 +44,12 @@ def test_different_runs_have_different_directories(tmp_path):
 
 
 def test_fingerprint_ignores_run_specific_paths():
-    assert fingerprint_from_manifest(fake_manifest("run-one")) == fingerprint_from_manifest(fake_manifest("run-two"))
-    assert fingerprint_from_manifest(fake_manifest("run-one")) != fingerprint_from_manifest(fake_manifest("run-two", "changed"))
+    assert fingerprint_from_manifest(
+        fake_manifest("run-one")
+    ) == fingerprint_from_manifest(fake_manifest("run-two"))
+    assert fingerprint_from_manifest(
+        fake_manifest("run-one")
+    ) != fingerprint_from_manifest(fake_manifest("run-two", "changed"))
 
 
 def test_quality_gate_rejects_invalid_values():
@@ -81,9 +84,14 @@ def test_repeat_and_concurrent_registration_create_only_one_version(tmp_path):
 
     def one_call(_):
         return register_once(
-            client=registry, register_fn=registry.register, model_name="test-model",
-            model_uri="models:/m-example", fingerprint="same-inputs", run_id="run-1",
-            flow_id=str(uuid4()), lock_dir=tmp_path / "locks",
+            client=registry,
+            register_fn=registry.register,
+            model_name="test-model",
+            model_uri="models:/m-example",
+            fingerprint="same-inputs",
+            run_id="run-1",
+            flow_id=str(uuid4()),
+            lock_dir=tmp_path / "locks",
         )
 
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -108,10 +116,16 @@ def test_failed_register_can_be_safely_rerun(tmp_path):
             raise TimeoutError("Response was lost")
         return registry.register(model_uri=model_uri, name=name, tags=tags)
 
-    kwargs = dict(client=registry, register_fn=interrupted,
-                  model_name="taxi", model_uri="models:/m-test",
-                  fingerprint="same", run_id="run-1", flow_id=str(uuid4()),
-                  lock_dir=tmp_path / "locks")
+    kwargs = dict(
+        client=registry,
+        register_fn=interrupted,
+        model_name="taxi",
+        model_uri="models:/m-test",
+        fingerprint="same",
+        run_id="run-1",
+        flow_id=str(uuid4()),
+        lock_dir=tmp_path / "locks",
+    )
     with pytest.raises(TimeoutError):
         register_once(**kwargs)
     version, created = register_once(**kwargs)
@@ -126,8 +140,12 @@ def test_retry_selection():
     for status in (503, 429):
         response = requests.Response()
         response.status_code = status
-        assert is_retryable_health_error(requests.exceptions.HTTPError(response=response))
+        assert is_retryable_health_error(
+            requests.exceptions.HTTPError(response=response)
+        )
     response = requests.Response()
     response.status_code = 401
-    assert not is_retryable_health_error(requests.exceptions.HTTPError(response=response))
+    assert not is_retryable_health_error(
+        requests.exceptions.HTTPError(response=response)
+    )
     assert not is_retryable_health_error(FileNotFoundError())

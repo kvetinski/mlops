@@ -3,6 +3,7 @@
 Start the container first. These tests do not download model artifacts or
 interact with MLflow; they exercise the real HTTP server.
 """
+
 import json
 import math
 import os
@@ -12,6 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
 
+pytestmark = pytest.mark.integration
 
 BASE_URL = os.environ.get("TAXI_API_URL", "http://127.0.0.1:8001").rstrip("/")
 TIMEOUT_SECONDS = 10
@@ -45,6 +47,8 @@ def test_health_check():
     status, result = request_json("/health")
     assert status == 200
     assert result["status"] == "ok"
+    assert result["model"].startswith("models:/")
+    assert result["model"].rsplit("/", 1)[-1].isdigit()
 
 
 def test_known_prediction_regression():
@@ -64,13 +68,18 @@ def test_prediction_is_deterministic():
     assert values[0] == pytest.approx(values[2], abs=1e-9)
 
 
-@pytest.mark.parametrize("updates", [
-    {"trip_distance": 0},
-    {"trip_distance": -1},
-    {"PULocationID": 0},
-    {"DOLocationID": -1},
-    {"trip_distance": "not-a-number"},
-])
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"trip_distance": 0},
+        {"trip_distance": -1},
+        {"PULocationID": 0},
+        {"DOLocationID": -1},
+        {"trip_distance": "not-a-number"},
+        {"trip_distance": "Infinity"},
+        {"trip_distance": float("inf")},
+    ],
+)
 def test_invalid_values_return_422(updates):
     status, body = request_json("/predict", {**VALID_TRIP, **updates})
     assert status == 422, body
@@ -78,14 +87,18 @@ def test_invalid_values_return_422(updates):
 
 
 def test_missing_field_returns_422():
-    incomplete_trip = {key: value for key, value in VALID_TRIP.items() if key != "trip_distance"}
+    incomplete_trip = {
+        key: value for key, value in VALID_TRIP.items() if key != "trip_distance"
+    }
     status, body = request_json("/predict", incomplete_trip)
     assert status == 422, body
 
 
 def test_concurrent_requests_return_consistent_predictions():
     with ThreadPoolExecutor(max_workers=8) as executor:
-        results = list(executor.map(lambda _: request_json("/predict", VALID_TRIP), range(24)))
+        results = list(
+            executor.map(lambda _: request_json("/predict", VALID_TRIP), range(24))
+        )
     assert all(status == 200 for status, _ in results), results
     values = [result["duration_minutes"] for _, result in results]
     assert all(math.isfinite(value) for value in values)

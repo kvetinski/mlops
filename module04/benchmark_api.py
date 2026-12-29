@@ -55,12 +55,15 @@ def percentile(sorted_samples: list[float], quantile: float) -> float:
     return sorted_samples[index]
 
 
-def benchmark(url: str, requests: int, concurrency: int, warmup: int,
-              timeout: float) -> dict:
+def benchmark(
+    url: str, requests: int, concurrency: int, warmup: int, timeout: float
+) -> dict:
     for index in range(warmup):
         _, status, error = predict(url, timeout)
         if status != 200 or error:
-            raise RuntimeError(f"Warmup request {index + 1} failed: HTTP {status}, {error}")
+            raise RuntimeError(
+                f"Warmup request {index + 1} failed: HTTP {status}, {error}"
+            )
 
     wall_start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
@@ -108,7 +111,12 @@ def main():
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--output", type=Path, help="Optional JSON report path")
     args = parser.parse_args()
-    if args.requests < 1 or args.concurrency < 1 or args.warmup < 0 or args.timeout <= 0:
+    if (
+        args.requests < 1
+        or args.concurrency < 1
+        or args.warmup < 0
+        or args.timeout <= 0
+    ):
         parser.error("requests and concurrency must be >= 1; warmup >= 0; timeout > 0")
 
     report = benchmark(

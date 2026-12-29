@@ -10,29 +10,30 @@ from pathlib import Path
 
 from mlflow import MlflowClient
 
-TRACKING_URI = "http://127.0.0.1:5000"
-EXPERIMENT_NAME = "taxi-training-pipeline"
+from mlops_zoomcamp.config import PIPELINE_EXPERIMENT, TRACKING_URI
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--run-id", help="Inspect a specific run (defaults to the newest run)")
+    parser.add_argument(
+        "--run-id", help="Inspect a specific run (defaults to the newest run)"
+    )
     args = parser.parse_args()
 
     client = MlflowClient(tracking_uri=TRACKING_URI)
     run_id = args.run_id
 
     if run_id is None:
-        experiment = client.get_experiment_by_name(EXPERIMENT_NAME)
+        experiment = client.get_experiment_by_name(PIPELINE_EXPERIMENT)
         if experiment is None:
-            raise RuntimeError(f"Experiment not found: {EXPERIMENT_NAME}")
+            raise RuntimeError(f"Experiment not found: {PIPELINE_EXPERIMENT}")
         runs = client.search_runs(
             experiment_ids=[experiment.experiment_id],
             order_by=["attributes.start_time DESC"],
             max_results=1,
         )
         if not runs:
-            raise RuntimeError(f"No runs found in experiment: {EXPERIMENT_NAME}")
+            raise RuntimeError(f"No runs found in experiment: {PIPELINE_EXPERIMENT}")
         run_id = runs[0].info.run_id
 
     run = client.get_run(run_id)
@@ -51,7 +52,9 @@ def main() -> None:
         print(f"  {item.path}")
 
     if not any(item.path == "lineage/manifest.json" for item in lineage_items):
-        print("\nNo manifest exists in THIS run. Verify that you reran the updated pipeline.")
+        print(
+            "\nNo manifest exists in THIS run. Verify that you reran the updated pipeline."
+        )
         return
 
     # Download the small JSON file to verify its contents, not just its listing.

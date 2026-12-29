@@ -1,8 +1,8 @@
-from pathlib import Path
-import pickle
 import argparse
-import pandas as pd
+import pickle
+from pathlib import Path
 
+import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -14,21 +14,12 @@ def read_data(path: Path) -> pd.DataFrame:
     df = pd.read_parquet(path)
 
     df["duration"] = (
-        df.tpep_dropoff_datetime
-        - df.tpep_pickup_datetime
+        df.tpep_dropoff_datetime - df.tpep_pickup_datetime
     ).dt.total_seconds() / 60
 
-    df = df[
-        (df.duration >= 1)
-        & (df.duration <= 60)
-    ].copy()
+    df = df[(df.duration >= 1) & (df.duration <= 60)].copy()
 
-    df[CATEGORICAL] = (
-        df[CATEGORICAL]
-        .fillna(-1)
-        .astype(int)
-        .astype(str)
-    )
+    df[CATEGORICAL] = df[CATEGORICAL].fillna(-1).astype(int).astype(str)
 
     return df
 
@@ -39,32 +30,25 @@ def main(year: int, month: int):
     with model_path.open("rb") as f:
         dv, model = pickle.load(f)
 
-    input_path = (
-        BASE_DIR / "data"
-        / f"yellow_tripdata_{year}-{month:02d}.parquet"
-    )
+    input_path = BASE_DIR / "data" / f"yellow_tripdata_{year}-{month:02d}.parquet"
 
     df = read_data(input_path)
 
-    X = dv.transform(
-        df[CATEGORICAL].to_dict(orient="records")
-    )
+    X = dv.transform(df[CATEGORICAL].to_dict(orient="records"))
 
     predictions = model.predict(X)
 
-    df["ride_id"] = (
-        f"{year:04d}/{month}_"
-        + df.index.astype(str)
+    df["ride_id"] = f"{year:04d}/{month:02d}_" + df.index.astype(str)
+
+    result = pd.DataFrame(
+        {
+            "ride_id": df["ride_id"],
+            "predicted_duration": predictions,
+        }
     )
 
-    result = pd.DataFrame({
-        "ride_id": df["ride_id"],
-        "predicted_duration": predictions,
-    })
-
     output_path = (
-        BASE_DIR / "output"
-        / f"yellow_tripdata_{year}-{month:02d}_predictions.parquet"
+        BASE_DIR / "output" / f"yellow_tripdata_{year}-{month:02d}_predictions.parquet"
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,9 +68,7 @@ def main(year: int, month: int):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Batch taxi duration prediction"
-    )
+    parser = argparse.ArgumentParser(description="Batch taxi duration prediction")
     parser.add_argument("year", type=int)
     parser.add_argument("month", type=int, choices=range(1, 13))
 

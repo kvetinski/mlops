@@ -1,16 +1,13 @@
-
 from pathlib import Path
 
 import pandas as pd
-
-from evidently import Dataset, DataDefinition, Report
+from evidently import DataDefinition, Dataset, Report
 from evidently.metrics import QuantileValue
 from evidently.presets import DataDriftPreset
 
-
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "module05" / "data"
-REPORT_DIR = ROOT / "module05" / "reports"
+REPORT_DIR = ROOT / "module05" / "reports" / "local"
 
 CATEGORICAL = ["PULocationID", "DOLocationID"]
 NUMERICAL = ["trip_distance", "fare_amount"]
@@ -21,12 +18,7 @@ def load_data(path: Path) -> pd.DataFrame:
     df = pd.read_parquet(path, columns=COLUMNS).copy()
 
     for column in CATEGORICAL:
-        df[column] = (
-            df[column]
-            .fillna(-1)
-            .astype(int)
-            .astype(str)
-        )
+        df[column] = df[column].fillna(-1).astype(int).astype(str)
 
     return df
 
@@ -50,13 +42,15 @@ def main():
         data_definition=definition,
     )
 
-    report = Report([
-        QuantileValue(
-            column="fare_amount",
-            quantile=0.5,
-        ),
-        DataDriftPreset(),
-    ])
+    report = Report(
+        [
+            QuantileValue(
+                column="fare_amount",
+                quantile=0.5,
+            ),
+            DataDriftPreset(),
+        ]
+    )
 
     snapshot = report.run(
         current_data=current,

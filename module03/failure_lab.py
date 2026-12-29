@@ -76,12 +76,16 @@ def rejected_demo() -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Explore Prefect retry and failure handling")
+    parser = argparse.ArgumentParser(
+        description="Explore Prefect retry and failure handling"
+    )
     parser.add_argument(
         "--case", required=True, choices=("transient", "permanent", "rejected")
     )
     args = parser.parse_args()
 
-    {"transient": transient_demo, "permanent": permanent_demo, "rejected": rejected_demo}[
-        args.case
-    ]()
+    {
+        "transient": transient_demo,
+        "permanent": permanent_demo,
+        "rejected": rejected_demo,
+    }[args.case]()

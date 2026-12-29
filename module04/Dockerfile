@@ -6,19 +6,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# The model's MLflow-generated requirements preserve its training-time ML stack.
-COPY artifacts/model/requirements.txt /tmp/model-requirements.txt
-COPY requirements-api.txt /tmp/requirements-api.txt
-RUN python -m pip install --no-cache-dir \
-    -r /tmp/model-requirements.txt \
-    -r /tmp/requirements-api.txt
+COPY pyproject.toml uv.lock ./
+RUN python -m pip install --no-cache-dir uv==0.14.0 \
+    && uv sync --locked --only-group api --no-cache \
+    && uv pip check --python .venv/bin/python
+ENV PATH="/app/.venv/bin:${PATH}"
 
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app app
 
 # Model/vectorizer are bundled in the image; no runtime MLflow server required.
-COPY --chown=app:app api.py /app/module04/api.py
-COPY --chown=app:app artifacts/ /app/module04/artifacts/
+COPY src/mlops_zoomcamp/ /app/mlops_zoomcamp/
+COPY module04/api.py /app/module04/api.py
+COPY --chown=app:app module04/artifacts/ /app/module04/artifacts/
 
 USER app
 EXPOSE 8000

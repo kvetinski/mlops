@@ -15,16 +15,23 @@ from pathlib import Path
 
 import requests
 
-
 FINGERPRINT_TAG = "pipeline_fingerprint"
 
 
 def is_retryable_health_error(exc: Exception) -> bool:
     """Limit automatic Prefect retries to transient HTTP/network errors."""
-    if isinstance(exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
+    if isinstance(
+        exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+    ):
         return True
     if isinstance(exc, requests.exceptions.HTTPError):
-        return exc.response is not None and exc.response.status_code in {429, 500, 502, 503, 504}
+        return exc.response is not None and exc.response.status_code in {
+            429,
+            500,
+            502,
+            503,
+            504,
+        }
     return False
 
 
@@ -51,7 +58,12 @@ def fingerprint_from_manifest(manifest: dict) -> str:
         path: value["sha256"]
         for path, value in manifest["files"].items()
         if path.startswith("module02/data/")
-        or path in ("module02/preprocess_data.py", "module03/pipeline.py", "module03/reliability.py")
+        or path
+        in (
+            "module02/preprocess_data.py",
+            "module03/pipeline.py",
+            "module03/reliability.py",
+        )
     }
     if len(stable_files) != 6:
         raise ValueError("Fingerprint requires 3 raw datasets and 3 code files")
@@ -79,9 +91,17 @@ def local_registry_lock(lock_dir: Path, model_name: str):
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def register_once(*, client, register_fn, model_name: str, model_uri: str,
-                  fingerprint: str, run_id: str, flow_id: str,
-                  lock_dir: Path):
+def register_once(
+    *,
+    client,
+    register_fn,
+    model_name: str,
+    model_uri: str,
+    fingerprint: str,
+    run_id: str,
+    flow_id: str,
+    lock_dir: Path,
+):
     """Reuse a registered version with the same fingerprint if it exists.
 
     register_fn must accept keyword args: model_uri, name, tags.

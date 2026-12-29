@@ -6,14 +6,18 @@ on:
     paths:
       - ".github/workflows/module06-ci.yml"
       - "module06/**"
-      - "module04/homework/Pipfile"
-      - "module04/homework/Pipfile.lock"
+      - "Makefile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
   pull_request:
     paths:
       - ".github/workflows/module06-ci.yml"
       - "module06/**"
-      - "module04/homework/Pipfile"
-      - "module04/homework/Pipfile.lock"
+      - "Makefile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
   workflow_dispatch:
     inputs:
       publish_image:
@@ -26,33 +30,10 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      PIPENV_PIPFILE: ${{ github.workspace }}/module04/homework/Pipfile
-      PIPENV_IGNORE_VIRTUALENVS: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pipenv
-          cache-dependency-path: module04/homework/Pipfile.lock
-      - name: Install locked development dependencies
-        run: |
-          python -m pip install --upgrade pip pipenv
-          pipenv sync --dev
-      - name: Ruff and unit tests
-        run: make -f module06/Makefile check
-
   integration:
-    needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      PIPENV_PIPFILE: ${{ github.workspace }}/module04/homework/Pipfile
-      PIPENV_IGNORE_VIRTUALENVS: "1"
       S3_ENDPOINT_URL: http://127.0.0.1:4566
       S3_BUCKET: nyc-duration-iac
       AWS_ACCESS_KEY_ID: test
@@ -64,19 +45,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pipenv
-          cache-dependency-path: module04/homework/Pipfile.lock
       - uses: hashicorp/setup-terraform@v3
-      - name: Install locked dependencies
+      - name: Install batch environment, run checks and verify the model
         run: |
-          python -m pip install --upgrade pip pipenv
-          pipenv sync --dev
-      - name: Download and authenticate the trusted course model
-        run: |
-          curl --fail --location --show-error --silent --retry 3 \
-            https://raw.githubusercontent.com/DataTalksClub/mlops-zoomcamp/main/cohorts/2025/04-deployment/homework/model.bin \
-            --output module04/homework/model.bin
-          sha256sum --check module06/homework/model.sha256
+          make setup-batch model
+          make -f module06/Makefile check
+      - name: Build the batch image
+        run: make -f module06/Makefile image-build
       - name: Start local S3 emulator
         run: docker compose -f module06/homework/compose.localstack.yaml up -d
       - name: Wait for LocalStack
@@ -94,8 +69,17 @@ jobs:
         run: |
           make -f module06/Makefile tf-validate
           make -f module06/Makefile tf-apply
-      - name: Test end-to-end S3 batch inference in Terraform bucket
-        run: make -f module06/Makefile integration
+      - name: Score S3 fixture using the built image and Terraform bucket
+        run: make -f module06/Makefile image-integration
+      - name: Save the tested image for an explicitly requested release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_image
+        run: docker save -o batch.tar taxi-batch:module06
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_image
+        with:
+          name: tested-batch-image
+          path: batch.tar
+          retention-days: 1
       - name: Show emulator logs on failure
         if: failure()
         run: docker compose -f module06/homework/compose.localstack.yaml logs --tail=100
@@ -103,50 +87,31 @@ jobs:
         if: always()
         run: docker compose -f module06/homework/compose.localstack.yaml down --volumes --remove-orphans
 
-  package:
-    needs: [quality, integration]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - name: Download verified course model
-        run: |
-          curl --fail --location --show-error --silent --retry 3 \
-            https://raw.githubusercontent.com/DataTalksClub/mlops-zoomcamp/main/cohorts/2025/04-deployment/homework/model.bin \
-            --output module04/homework/model.bin
-          sha256sum --check module06/homework/model.sha256
-      - name: Build batch container
-        run: bash module06/scripts/build_image.sh
-      - name: Smoke-test container entry point
-        run: docker run --rm taxi-batch:module06 --help
-
   publish:
     # Intentionally opt-in: ordinary pushes and PRs NEVER publish a package.
     if: github.event_name == 'workflow_dispatch' && inputs.publish_image == true
-    needs: [quality, integration, package]
+    needs: integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
-      - name: Download verified course model
-        run: |
-          curl --fail --location --show-error --silent --retry 3 \
-            https://raw.githubusercontent.com/DataTalksClub/mlops-zoomcamp/main/cohorts/2025/04-deployment/homework/model.bin \
-            --output module04/homework/model.bin
-          sha256sum --check module06/homework/model.sha256
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-batch-image
+      - name: Load the tested image
+        run: docker load -i batch.tar
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and publish image on explicit request
+      - name: Publish the tested image on explicit request
         env:
           IMAGE: ghcr.io/${{ github.repository }}:module06
         run: |
           image="$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')"
-          DOCKER_IMAGE="$image" bash module06/scripts/build_image.sh
+          docker tag taxi-batch:module06 "$image"
           docker push "$image"

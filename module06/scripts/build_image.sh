@@ -15,7 +15,7 @@ sha256sum --check "$CHECKSUM"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/module04/homework" "$TMP/module06/homework"
-cp module04/homework/Pipfile module04/homework/Pipfile.lock "$TMP/module04/homework/"
+cp pyproject.toml uv.lock "$TMP/"
 cp "$MODEL" "$TMP/module04/homework/model.bin"
 cp module06/homework/batch.py "$TMP/module06/homework/batch.py"
 

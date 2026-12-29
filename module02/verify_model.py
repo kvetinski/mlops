@@ -1,15 +1,11 @@
-
-from pathlib import Path
 import pickle
+from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
-
 from sklearn.metrics import root_mean_squared_error
 
-
-TRACKING_URI = "http://127.0.0.1:5000"
-MODEL_URI = "models:/nyc-green-taxi-rf/2"
+from mlops_zoomcamp.config import MODEL_URI, TRACKING_URI
 
 DATA_DIR = Path(__file__).resolve().parent / "output"
 
@@ -37,10 +33,7 @@ def main():
 
     print("\nFirst 5 predictions:")
     for actual, predicted in zip(y_test[:5], predictions[:5]):
-        print(
-            f"Actual: {actual:.2f} | "
-            f"Predicted: {predicted:.2f}"
-        )
+        print(f"Actual: {actual:.2f} | Predicted: {predicted:.2f}")
 
     print("\nModel verification passed!")
 

@@ -17,7 +17,9 @@ import matplotlib.pyplot as plt
 def read_reports(directory: Path) -> list[dict]:
     files = sorted(directory.glob("c*.json"))
     if not files:
-        raise SystemExit(f"No benchmark reports found in {directory} (expected c*.json)")
+        raise SystemExit(
+            f"No benchmark reports found in {directory} (expected c*.json)"
+        )
 
     reports = []
     for file in files:
@@ -57,7 +59,11 @@ def main() -> None:
         for metric in ("p50", "p95", "p99"):
             y = [r["successful_latency_ms"][metric] for r in latency_reports]
             ax.plot(x, y, marker="o", label=metric.upper())
-        ax.set(title="HTTP latency vs concurrency", xlabel="Concurrent requests", ylabel="Latency (ms)")
+        ax.set(
+            title="HTTP latency vs concurrency",
+            xlabel="Concurrent requests",
+            ylabel="Latency (ms)",
+        )
         ax.set_xticks(concurrencies)
         ax.grid(True, alpha=0.3)
         ax.legend()
@@ -77,7 +83,11 @@ def main() -> None:
         [r["throughput_requests_per_second"] for r in reports],
         marker="o",
     )
-    ax.set(title="HTTP throughput vs concurrency", xlabel="Concurrent requests", ylabel="Requests/second")
+    ax.set(
+        title="HTTP throughput vs concurrency",
+        xlabel="Concurrent requests",
+        ylabel="Requests/second",
+    )
     ax.set_xticks(concurrencies)
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
@@ -91,7 +101,11 @@ def main() -> None:
     fig, ax = plt.subplots(figsize=(8, 5))
     failure_pct = [100.0 * r["failed_requests"] / r["requests"] for r in reports]
     ax.plot(concurrencies, failure_pct, marker="o")
-    ax.set(title="HTTP failure rate vs concurrency", xlabel="Concurrent requests", ylabel="Failed requests (%)")
+    ax.set(
+        title="HTTP failure rate vs concurrency",
+        xlabel="Concurrent requests",
+        ylabel="Failed requests (%)",
+    )
     ax.set_xticks(concurrencies)
     ax.set_ylim(bottom=0)
     ax.grid(True, alpha=0.3)

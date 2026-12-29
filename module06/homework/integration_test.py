@@ -1,6 +1,6 @@
 """End-to-end S3 batch-scoring test against local LocalStack only.
 
-Run with the same Pipenv interpreter used for batch.py. Requires model.bin.
+Set BATCH_IMAGE to score inside a Linux container with host networking.
 """
 
 import io
@@ -79,23 +79,30 @@ def main() -> None:
     assert s3.head_object(Bucket=BUCKET, Key=INPUT_KEY)["ContentLength"] == len(raw)
     print("Uploaded fixture bytes:", len(raw))
 
-    environment = os.environ.copy()
-    environment.update(
-        {
-            "S3_ENDPOINT_URL": ENDPOINT,
-            "AWS_ACCESS_KEY_ID": "test",
-            "AWS_SECRET_ACCESS_KEY": "test",
-            "AWS_DEFAULT_REGION": "us-east-1",
-            "AWS_EC2_METADATA_DISABLED": "true",
-            "INPUT_FILE_PATTERN": f"s3://{BUCKET}/in/{{year:04d}}-{{month:02d}}.parquet",
-            "OUTPUT_FILE_PATTERN": f"s3://{BUCKET}/out/{{year:04d}}-{{month:02d}}.parquet",
-        }
-    )
+    settings = {
+        "S3_ENDPOINT_URL": ENDPOINT,
+        "AWS_ACCESS_KEY_ID": "test",
+        "AWS_SECRET_ACCESS_KEY": "test",
+        "AWS_DEFAULT_REGION": "us-east-1",
+        "AWS_EC2_METADATA_DISABLED": "true",
+        "INPUT_FILE_PATTERN": f"s3://{BUCKET}/in/{{year:04d}}-{{month:02d}}.parquet",
+        "OUTPUT_FILE_PATTERN": f"s3://{BUCKET}/out/{{year:04d}}-{{month:02d}}.parquet",
+    }
+    image = os.getenv("BATCH_IMAGE")
+    if image:
+        print("Scoring inside", image, flush=True)
+        command = ["docker", "run", "--rm", "--network", "host"]
+        for key in settings:
+            command.extend(["-e", key])
+        command.append(image)
+    else:
+        command = [sys.executable, str(BATCH)]
+        settings["MODEL_PATH"] = str(MODEL)
 
     subprocess.run(
-        [sys.executable, str(BATCH), str(YEAR), str(MONTH)],
+        [*command, str(YEAR), str(MONTH)],
         cwd=str(ROOT),
-        env=environment,
+        env={**os.environ, **settings},
         check=True,
     )
 

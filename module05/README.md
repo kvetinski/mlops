@@ -38,7 +38,7 @@ Daily collection is a batch replay over March 2024, not a continuously scheduled
 
 Ten raw-file trips have pickup dates outside March (seven in February 2024, two on 2008-12-31, one on 2024-04-01). They are preserved in `current.parquet` but excluded from March daily aggregates.
 
-Features compared by Evidently PSI: `PULocationID`, `DOLocationID` (categorical); `trip_distance`, `fare_amount` (numerical). PSI threshold **0.2** is a heuristic for investigation, not a proof of prediction-quality degradation. The project also tracks negative fares and trips over 100 miles as simple data-quality indicators.
+The aggregate report uses Evidently’s default drift methods. The daily collector uses PSI for pickup and drop-off IDs (categorical), trip distance and fare amount (numerical). A PSI of **0.2** flags a feature for investigation. Measuring accuracy requires observed trip durations. The project also tracks negative fares and trips over 100 miles as data-quality indicators.
 
 ## Repository layout
 
@@ -58,12 +58,11 @@ module05/
 │   ├── collect_drift.py
 │   └── check_monitoring.py
 ├── tests/
+│   ├── test_drift.py
 │   └── test_monitoring_checks.py
 ├── run_checks.sh
-├── requirements.lock      # generated from the tested environment
-├── data/                 # not committed
-├── reports/              # generated, not committed
-└── .venv/                # not committed
+├── data/                 # local inputs and prepared datasets
+└── reports/              # archived HTML and JSON from the original run
 ```
 
 ## Setup and execution
@@ -71,20 +70,18 @@ module05/
 **Prerequisites:** Python 3.12, Docker with Compose, and the existing Jan 2023 Green Taxi parquet from Module 2.
 
 1. Place March 2024 Green Taxi parquet at `module05/data/green_tripdata_2024-03.parquet` (available from the NYC TLC public trip-data source). The January 2023 file is `module02/data/green_tripdata_2023-01.parquet`.
-2. Use an isolated Python environment with **Evidently 0.7.23**, Pandas, PyArrow, NumPy, and `psycopg[binary]` 3. `requirements.lock` should record the versions tested locally. Do not install the older Evidently 0.6 API beside the current code.
-3. Run from the repository root:
+2. From the repository root, prepare the isolated monitoring environment. The lock pins Evidently 0.7.23. New reports go into the ignored `module05/reports/local/` directory to preserve the original snapshots.
 
 ```bash
-cd ~/work/mlops
-module05/.venv/bin/python -m pip check
-module05/.venv/bin/python module05/src/prepare_data.py
-module05/.venv/bin/python module05/src/monitor.py
-xdg-open module05/reports/data_drift.html
+make setup-monitoring
+.venvs/monitoring/bin/python module05/src/prepare_data.py
+.venvs/monitoring/bin/python module05/src/monitor.py
+xdg-open module05/reports/local/data_drift.html
 
 docker compose -f module05/compose.yaml up -d
 export MONITORING_DATABASE_URL='postgresql://monitoring:local_only_password@127.0.0.1:5433/monitoring'
-module05/.venv/bin/python module05/src/collect_metrics.py
-module05/.venv/bin/python module05/src/collect_drift.py
+.venvs/monitoring/bin/python module05/src/collect_metrics.py
+.venvs/monitoring/bin/python module05/src/collect_drift.py
 ```
 
 The sample password is **for local development only**. Use secrets/environment management for actual deployments, not committed credentials. The collector uses `ON CONFLICT ... DO UPDATE` on its day/feature/reference key to avoid duplicate records on rerun.
@@ -132,16 +129,15 @@ Every weekend day triggered drift for both location features against the mixed-d
 The tests validate day/feature completeness, source-count consistency, uniqueness, threshold/flag agreement, and failure on corrupted data. The database verification is read-only.
 
 ```bash
-cd ~/work/mlops
-module05/.venv/bin/python -m pip install pytest
-export MONITORING_DATABASE_URL='postgresql://monitoring:local_only_password@127.0.0.1:5433/monitoring'
+make setup-monitoring
 bash module05/run_checks.sh
 ```
 
-Or run database validation separately:
+After populating the database, include the live read-only check.
 
 ```bash
-module05/.venv/bin/python module05/src/check_monitoring.py
+export MONITORING_DATABASE_URL='postgresql://monitoring:local_only_password@127.0.0.1:5433/monitoring'
+make live-monitoring
 ```
 
 The read-only check expects March 2024, **31 days of data quality**, **57,447 trips**, and **124 PSI metrics**. If data or parameters are deliberately changed, update the expected values and record the new experiment version instead of silently changing historic results.
@@ -149,4 +145,3 @@ The read-only check expects March 2024, **31 days of data quality**, **57,447 tr
 ## Course homework
 
 The 2025 Module 5 exercises were completed through dataset inspection (Q1), the median-fare metric in Evidently (Q2), maximum daily median fare (Q3), and the exported Grafana dashboard (Q4). See the official [course homework](https://github.com/DataTalksClub/mlops-zoomcamp/blob/main/cohorts/2025/05-monitoring/homework.md).
-

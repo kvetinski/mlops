@@ -1,15 +1,13 @@
-
-from pathlib import Path
 import pickle
+from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
 
+from mlops_zoomcamp.config import MODEL_URI, TRACKING_URI
+from mlops_zoomcamp.features import green_features
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-
-MODEL_URI = "models:/nyc-green-taxi-rf/2"
-TRACKING_URI = "http://127.0.0.1:5000"
 
 
 def main():
@@ -19,9 +17,7 @@ def main():
     model = mlflow.sklearn.load_model(MODEL_URI)
 
     # Load the corresponding feature encoder
-    vectorizer_path = (
-        PROJECT_DIR / "module02" / "output" / "dv.pkl"
-    )
+    vectorizer_path = PROJECT_DIR / "module02" / "output" / "dv.pkl"
 
     with vectorizer_path.open("rb") as f:
         dv = pickle.load(f)
@@ -34,13 +30,9 @@ def main():
     }
 
     # Apply the same feature engineering as training
-    features = {
-        "PU_DO": (
-            f"{trip['PULocationID']}_"
-            f"{trip['DOLocationID']}"
-        ),
-        "trip_distance": trip["trip_distance"],
-    }
+    features = green_features(
+        trip["PULocationID"], trip["DOLocationID"], trip["trip_distance"]
+    )
 
     X = dv.transform([features])
     prediction = model.predict(X)
@@ -49,6 +41,7 @@ def main():
     print(f"Predicted duration: {prediction[0]:.2f} minutes")
     print("Model expects:", model.n_features_in_)
     print("Vectorizer produces:", X.shape[1])
+
 
 if __name__ == "__main__":
     main()

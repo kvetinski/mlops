@@ -3,7 +3,7 @@
 **Project:** DataTalksClub MLOps Zoomcamp 2025 — NYC Yellow Taxi Duration Prediction  
 **Scope:** Unit testing, regression testing, S3 integration, code quality, pre-commit, GitHub Actions, Docker packaging, and Terraform with a **local** S3 emulator.
 
-This is the **single canonical README for Module 6**. The Module 4 batch scorer supplies the trusted pretrained model and the existing Pipenv lockfile; Module 6 does not retrain it.
+This module scores Yellow Taxi data with the pretrained model from the [Module 4 exercise](../module04/README.md#yellow-taxi-batch-exercise). Both scorers use the same batch dependency group.
 
 ## Architecture
 
@@ -31,23 +31,23 @@ At the unit layer, pure feature transformations are tested with `pytest` without
 module06/
 ├── README.md                         # This is the only README for Module 6
 ├── Makefile                          # Local development commands
-├── pyproject.toml                    # Ruff configuration
 ├── .pre-commit-config.yaml           # Git hooks
 ├── Dockerfile.batch                  # Reproducible batch image
 ├── homework/
 │   ├── batch.py                      # Refactored batch scorer
 │   ├── integration_test.py           # End-to-end S3 test
 │   ├── compose.localstack.yaml       # LocalStack S3 emulator
-│   ├── model.sha256                  # Generated locally; commit checksum, not pickle
+│   ├── model.sha256                  # Pinned course model digest
 │   └── tests/                        # Unit tests
 ├── scripts/
+│   ├── fetch_model.sh                # Download and verify the pinned binary
 │   ├── build_image.sh                # Minimal Docker build context
 │   └── verify_local.sh               # Final local verification
 └── terraform/
     ├── versions.tf
     ├── main.tf
     ├── variables.tf
-    └── .gitignore                     # Excludes local state and provider cache
+    └── .terraform.lock.hcl            # Provider selections
 
 .github/workflows/module06-ci.yml    # CI and optional GHCR release
 ```
@@ -56,46 +56,25 @@ The GitHub Actions workflow is at the **repository root**, where GitHub detects 
 
 ## Prerequisites
 
-- Python 3.12; working `pipenv`; Docker Engine and Compose; `make`.
-- Terraform CLI >= 1.6 installed on the **host** (not Python). Check with `terraform version`.
-- Module 4 homework environment: `module04/homework/Pipfile` and `Pipfile.lock`, already populated with `scikit-learn==1.5.0`, `pytest`, `boto3`, `ruff`, and `pre-commit`.
-- Trusted upstream `module04/homework/model.bin`. **Do not commit the pickle**, because unpickling an untrusted file can run arbitrary code.
-- A loopback LocalStack S3 endpoint on port `4566` (started below).
-
-All shell commands below are run from the repository root, e.g. `~/work/mlops`.
-
-Set the Pipenv project explicitly to avoid accidentally using the root `.venv`:
+Use Linux, GNU Make and Python 3.12 with `venv`. Docker with Compose is needed for the S3 emulator and image. Install Terraform CLI 1.6 or newer for the infrastructure exercise. Run commands from the repository root.
 
 ```bash
-cd ~/work/mlops
-export PIPENV_IGNORE_VIRTUALENVS=1
-export PIPENV_PIPFILE="$PWD/module04/homework/Pipfile"
-pipenv sync --dev
+make setup-batch
+make model
 ```
 
-If development dependencies were not previously installed, run `pipenv install --dev pytest boto3 ruff pre-commit` from `module04/homework` with the corresponding `PIPENV_PIPFILE`; this updates the homework's Pipfile/lockfile.
-
-### Model checksum
-
-Create the checksum **once** from the course model you already ran successfully:
-
-```bash
-sha256sum module04/homework/model.bin > module06/homework/model.sha256
-sha256sum --check module06/homework/model.sha256
-```
-
-The checksum file stores the model's relative path and SHA-256 digest; it is safe to commit. The GitHub workflow downloads the model from the [official course source](https://raw.githubusercontent.com/DataTalksClub/mlops-zoomcamp/main/cohorts/2025/04-deployment/homework/model.bin) and rejects unexpected bytes. If the upstream file changes, investigate before updating the expected digest.
+The [root lock](../uv.lock) pins scikit-learn 1.5.0 and includes boto3 in the container runtime. `make model` fetches [the course model at a fixed revision](scripts/fetch_model.sh) only if missing. It verifies [the checked-in digest](homework/model.sha256) before installing the file in `module04/homework/`. An unexpected digest stops the command and preserves the existing file. Investigate before loading any unexpected pickle. Ordinary unit tests do not need the binary.
 
 ## Quality and regression testing
 
 ```bash
 make -f module06/Makefile format       # Applies Ruff fixes intentionally
 make -f module06/Makefile check        # Lint + format check + unit tests
-make -f module06/Makefile hooks-install
+make -f module06/Makefile hooks-install  # Optional repository-wide Ruff hooks
 make -f module06/Makefile hooks-check
 ```
 
-**Observed local results:** eight pytest unit tests passed, Ruff reported no linting problems, and all seven Module 6 Python files were formatted. The refactored March 2023 batch scorer preserved the earlier result:
+Eight batch unit tests passed locally. The historical March 2023 regression provides a reference for the full dataset.
 
 | March 2023 regression metric | Verified result |
 | ---------------------------- | --------------: |
@@ -106,7 +85,7 @@ make -f module06/Makefile hooks-check
 To repeat the large March run, ensure `module04/homework/data/yellow_tripdata_2023-03.parquet` exists, then run:
 
 ```bash
-pipenv run python module06/homework/batch.py 2023 3
+.venvs/batch/bin/python module06/homework/batch.py 2023 3
 ```
 
 The tests use tiny in-memory fixtures by default; the large regression job is intentionally separate.
@@ -118,16 +97,16 @@ The legacy pinned LocalStack image is used only for the coursework. Newer authen
 ```bash
 docker compose -f module06/homework/compose.localstack.yaml up -d
 curl --noproxy '*' -fsS http://127.0.0.1:4566/_localstack/health
-S3_ENDPOINT_URL=http://127.0.0.1:4566 make -f module06/Makefile integration
+make live-batch
 ```
 
 The S3 endpoint is **required to be loopback** in the integration script, so the test cannot accidentally send records to a real AWS endpoint.
 
-**Observed integration result:**
+The local Python scorer and the built image each passed the fixture against a separate loopback LocalStack bucket.
 
 | Check                            |        Actual value |
 | -------------------------------- | ------------------: |
-| Input fixture uploaded           |         3,273 bytes |
+| Input fixture uploaded           |         3,277 bytes |
 | Valid rows after duration filter |                   2 |
 | Mean predicted duration          |     18.1386 minutes |
 | Std. dev.                        |      5.0585 minutes |
@@ -170,11 +149,13 @@ docker compose -f module06/homework/compose.localstack.yaml down
 
 ## Container packaging
 
-The build script creates a minimal temporary Docker context containing only `batch.py`, the Pipenv lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
+The build script creates a minimal temporary Docker context containing only `batch.py`, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
 
 ```bash
 bash module06/scripts/build_image.sh
-docker run --rm taxi-batch:module06 --help
+make -f module06/Makefile image-smoke
+# With LocalStack running on Linux, run real S3 scoring in the image.
+make -f module06/Makefile image-integration
 ```
 
 If Docker build networking requires the earlier host-network workaround:
@@ -187,26 +168,21 @@ The container uses Python 3.12, a non-root user, and the locked runtime dependen
 
 ## CI/CD — GitHub Actions
 
-Workflow: `.github/workflows/module06-ci.yml`.
+The [repository workflow](../.github/workflows/checks.yml) checks all six modules. The [batch workflow](../.github/workflows/module06-ci.yml) adds the following checks when batch code or shared dependencies change.
 
-- **Quality:** install locked development dependencies, run Ruff and eight unit tests.
-- **Integration:** download and checksum-verify the model; start LocalStack; validate and apply Terraform; execute S3-to-S3 prediction against its provisioned bucket.
-- **Package:** build the batch image and smoke-test its CLI.
-- **Publish (opt-in):** only via a manual GitHub Actions workflow dispatch with `publish_image=true`, publish the checksummed image to GitHub Container Registry (GHCR), using `GITHUB_TOKEN` and package write permission. Normal pushes and pull requests never publish images.
-
-No production deployment or AWS resources are created by this workflow. A GHCR release is an optional software-delivery artifact, not an automatically deployed live service.
-
-GitHub-hosted execution cannot be verified completely until the workflow is pushed. Before the final single commit, use the local end-to-end command below to verify the same important code paths.
+1. Install the batch group, run Ruff and unit tests, and verify the course model.
+2. Build the image, start LocalStack, and provision the test bucket with Terraform.
+3. Run the container against S3 and compare the output to the model’s expected predictions.
+4. On a manual workflow dispatch with `publish_image=true`, transfer the tested image to the publish job and push it to GHCR. Ordinary pushes and pull requests do not publish.
 
 ## One-command local verification
 
-With LocalStack started, Terraform installed, checksum created, and Pipenv configured:
+Start LocalStack and install Terraform first. This command applies Terraform to the local emulator.
 
 ```bash
 bash module06/scripts/verify_local.sh
 ```
 
-This runs lint, format check, unit tests, Terraform validation, Terraform apply, LocalStack integration, Docker build and CLI smoke test. It intentionally leaves the local S3 emulator and Terraform state available for examination. It does **not** commit or push anything.
+This runs lint, format check, unit tests, Terraform validation, Terraform apply, LocalStack integration, Docker build and containerized S3 scoring. It intentionally leaves the local S3 emulator and Terraform state available for examination. It does **not** commit or push anything.
 
 2025 assignment: https://github.com/DataTalksClub/mlops-zoomcamp/blob/main/cohorts/2025/06-best-practices/homework.md
-

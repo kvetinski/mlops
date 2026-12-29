@@ -6,16 +6,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /workspace
 
 # The build context contains only the required files, assembled by build_image.sh.
-COPY module04/homework/Pipfile module04/homework/Pipfile.lock ./module04/homework/
-RUN python -m pip install --no-cache-dir pipenv \
-    && cd module04/homework \
-    && pipenv sync --system
+COPY pyproject.toml uv.lock ./
+RUN python -m pip install --no-cache-dir uv==0.14.0 \
+    && uv sync --locked --only-group batch --no-cache \
+    && uv pip check --python .venv/bin/python
+ENV PATH="/workspace/.venv/bin:${PATH}"
 
 COPY module04/homework/model.bin ./module04/homework/model.bin
 COPY module06/homework/batch.py ./module06/homework/batch.py
 
 RUN useradd --create-home --uid 10001 batchuser \
-    && chown -R batchuser:batchuser /workspace
+    && install -d -o batchuser /workspace/module06/homework/output
 USER batchuser
 
 ENTRYPOINT ["python", "/workspace/module06/homework/batch.py"]

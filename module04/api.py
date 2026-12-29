@@ -1,42 +1,39 @@
-
+import pickle
 from contextlib import asynccontextmanager
 from pathlib import Path
-import pickle
 
 import mlflow
 import mlflow.sklearn
-
-from fastapi import FastAPI
+import yaml
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-
+from mlops_zoomcamp.features import green_features
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 MODEL_DIR = ARTIFACTS_DIR / "model"
 VECTORIZER_PATH = ARTIFACTS_DIR / "dv.pkl"
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-
-TRACKING_URI = "http://127.0.0.1:5000"
-MODEL_URI = "models:/nyc-green-taxi-rf/2"
-
 
 class TaxiTrip(BaseModel):
     PULocationID: int = Field(gt=0)
     DOLocationID: int = Field(gt=0)
-    trip_distance: float = Field(gt=0)
+    trip_distance: float = Field(gt=0, allow_inf_nan=False)
 
 
 class PredictionResponse(BaseModel):
     duration_minutes: float
 
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.model = mlflow.sklearn.load_model(
-        str(MODEL_DIR)
+    metadata = yaml.safe_load((MODEL_DIR / "registered_model_meta").read_text())
+    app.state.model_uri = (
+        f"models:/{metadata['model_name']}/{metadata['model_version']}"
     )
+    app.state.model = mlflow.sklearn.load_model(str(MODEL_DIR))
 
     with VECTORIZER_PATH.open("rb") as f:
         app.state.dv = pickle.load(f)
@@ -57,23 +54,25 @@ app = FastAPI(
 )
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_trip(_request: Request, exc: RequestValidationError):
+    # Raw inputs such as 1e999 can overflow to infinity and break JSON encoding.
+    detail = [
+        {key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": MODEL_URI}
+    return {"status": "ok", "model": app.state.model_uri}
 
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(trip: TaxiTrip):
-    features = {
-        "PU_DO": (
-            f"{trip.PULocationID}_{trip.DOLocationID}"
-        ),
-        "trip_distance": trip.trip_distance,
-    }
+    features = green_features(trip.PULocationID, trip.DOLocationID, trip.trip_distance)
 
     X = app.state.dv.transform([features])
     prediction = app.state.model.predict(X)[0]
 
-    return PredictionResponse(
-        duration_minutes=float(prediction)
-    )
+    return PredictionResponse(duration_minutes=float(prediction))

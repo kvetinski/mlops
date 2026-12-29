@@ -35,12 +35,10 @@ The model uses only pickup and dropoff locations. It does not account for traffi
 
 ### Reproduce Locally
 
-Requires Python 3.12.
+Run from the repository root with Python 3.12 and Make.
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r module01/requirements.txt
+make notebook-green
 
 mkdir -p module01/data
 
@@ -50,8 +48,7 @@ curl -fL -o module01/data/yellow_tripdata_2023-01.parquet \
 curl -fL -o module01/data/yellow_tripdata_2023-02.parquet \
   https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2023-02.parquet
 
-cd module01/notebooks
-jupyter lab
+.venvs/notebook-green/bin/jupyter lab --notebook-dir=module01/notebooks
 ```
 
 Open `01_exploration.ipynb` and execute all cells.

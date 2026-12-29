@@ -2,36 +2,37 @@
 # make -f module06/Makefile check
 SHELL := /bin/bash
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
-export PIPENV_PIPFILE := $(ROOT)/module04/homework/Pipfile
-export PIPENV_IGNORE_VIRTUALENVS := 1
+BIN := .venvs/batch/bin
+DOCKER_IMAGE ?= taxi-batch:module06
 TARGET := module06/homework
 TF_DIR := module06/terraform
 
-.PHONY: format lint format-check test integration check hooks-install hooks-check tf-fmt tf-init tf-validate tf-plan tf-apply tf-destroy image-build image-smoke
+.PHONY: format lint format-check test integration check hooks-install hooks-check tf-fmt tf-init tf-validate tf-plan tf-apply tf-destroy image-build image-smoke image-integration
 
 format:
-	cd "$(ROOT)" && pipenv run ruff check --fix --config module06/pyproject.toml $(TARGET)
-	cd "$(ROOT)" && pipenv run ruff format --config module06/pyproject.toml $(TARGET)
+	cd "$(ROOT)" && $(BIN)/ruff check --fix $(TARGET)
+	cd "$(ROOT)" && $(BIN)/ruff format $(TARGET)
 
 lint:
-	cd "$(ROOT)" && pipenv run ruff check --config module06/pyproject.toml $(TARGET)
+	cd "$(ROOT)" && $(BIN)/ruff check $(TARGET)
 
 format-check:
-	cd "$(ROOT)" && pipenv run ruff format --check --config module06/pyproject.toml $(TARGET)
+	cd "$(ROOT)" && $(BIN)/ruff format --check $(TARGET)
 
 test:
-	cd "$(ROOT)" && pipenv run python -m pytest -q module06/homework/tests
+	cd "$(ROOT)" && $(BIN)/python -m pytest -q module06/homework/tests
 
 integration:
-	cd "$(ROOT)" && S3_ENDPOINT_URL="$${S3_ENDPOINT_URL:-http://127.0.0.1:4566}" pipenv run python module06/homework/integration_test.py
+	sha256sum --check module06/homework/model.sha256
+	cd "$(ROOT)" && S3_ENDPOINT_URL="$${S3_ENDPOINT_URL:-http://127.0.0.1:4566}" $(BIN)/python module06/homework/integration_test.py
 
 check: lint format-check test
 
 hooks-install:
-	cd "$(ROOT)" && pipenv run pre-commit install --config module06/.pre-commit-config.yaml
+	cd "$(ROOT)" && $(BIN)/pre-commit install --config module06/.pre-commit-config.yaml
 
 hooks-check:
-	cd "$(ROOT)" && pipenv run pre-commit run --config module06/.pre-commit-config.yaml --all-files
+	cd "$(ROOT)" && $(BIN)/pre-commit run --config module06/.pre-commit-config.yaml --all-files
 
 tf-fmt:
 	cd "$(ROOT)" && terraform -chdir=$(TF_DIR) fmt -check -recursive
@@ -53,6 +54,9 @@ tf-destroy:
 
 image-build:
 	cd "$(ROOT)" && bash module06/scripts/build_image.sh
+
+image-integration:
+	BATCH_IMAGE="$(DOCKER_IMAGE)" $(MAKE) -f module06/Makefile integration
 
 image-smoke:
 	docker run --rm "$${DOCKER_IMAGE:-taxi-batch:module06}" --help

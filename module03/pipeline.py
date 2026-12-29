@@ -1,6 +1,6 @@
 """Module 3: local Prefect + MLflow pipeline with reliability safeguards.
 
-Run from ~/work/mlops:
+Run from the repository root:
     python module03/pipeline.py
     python module03/pipeline.py --register
 
@@ -26,13 +26,12 @@ from prefect.runtime import flow_run
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import root_mean_squared_error
 
-from reliability import (
-    fingerprint_from_manifest,
-    output_dir_for,
-    quality_decision,
-    register_once,
-    is_retryable_health_error,
-)
+from mlops_zoomcamp.config import MODEL_NAME, PIPELINE_EXPERIMENT, TRACKING_URI
+
+if __package__:
+    from . import reliability
+else:  # Also support running python module03/pipeline.py directly.
+    import reliability
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 RAW_DATA_DIR = PROJECT_DIR / "module02" / "data"
@@ -40,9 +39,6 @@ OUTPUT_ROOT = PROJECT_DIR / "module03" / "output"
 LOCK_DIR = PROJECT_DIR / "module03" / ".locks"
 PREPROCESS_SCRIPT = PROJECT_DIR / "module02" / "preprocess_data.py"
 
-TRACKING_URI = "http://127.0.0.1:5000"
-EXPERIMENT = "taxi-training-pipeline"
-MODEL_NAME = "nyc-green-taxi-rf"
 THRESHOLD = 5.5  # Learning exercise, NOT a production model-promotion standard
 MODEL_PARAMS = {
     "max_depth": 19,
@@ -64,7 +60,9 @@ def hash_file(path: Path) -> str:
 def git_revision() -> str | None:
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=PROJECT_DIR, text=True,
+            ["git", "rev-parse", "HEAD"],
+            cwd=PROJECT_DIR,
+            text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
@@ -76,11 +74,17 @@ def should_retry_health_check(_task, _task_run, state) -> bool:
     try:
         state.result()
     except Exception as exc:
-        return is_retryable_health_error(exc)
+        return reliability.is_retryable_health_error(exc)
     return False
 
 
-@task(name="preprocess-data", retries=0, cache_policy=NO_CACHE, persist_result=False, log_prints=True)
+@task(
+    name="preprocess-data",
+    retries=0,
+    cache_policy=NO_CACHE,
+    persist_result=False,
+    log_prints=True,
+)
 def preprocess_data(output_dir: str) -> None:
     for month in ("01", "02", "03"):
         path = RAW_DATA_DIR / f"green_tripdata_2023-{month}.parquet"
@@ -91,10 +95,16 @@ def preprocess_data(output_dir: str) -> None:
 
     Path(output_dir).mkdir(parents=True, exist_ok=False)
     subprocess.run(
-        [sys.executable, str(PREPROCESS_SCRIPT),
-         "--raw_data_path", str(RAW_DATA_DIR),
-         "--dest_path", output_dir],
-        cwd=PROJECT_DIR, check=True,
+        [
+            sys.executable,
+            str(PREPROCESS_SCRIPT),
+            "--raw_data_path",
+            str(RAW_DATA_DIR),
+            "--dest_path",
+            output_dir,
+        ],
+        cwd=PROJECT_DIR,
+        check=True,
     )
     print(f"Preprocessing completed in {output_dir}")
 
@@ -109,14 +119,25 @@ def validate_datasets(output_dir: str) -> None:
 
 @task(name="capture-lineage", retries=0, cache_policy=NO_CACHE, persist_result=False)
 def capture_lineage(output_dir: str) -> dict:
-    paths = [RAW_DATA_DIR / f"green_tripdata_2023-{m}.parquet" for m in ("01", "02", "03")]
-    paths += [Path(output_dir) / x for x in ("train.pkl", "val.pkl", "test.pkl", "dv.pkl")]
-    paths += [PREPROCESS_SCRIPT, Path(__file__).resolve(), Path(__file__).with_name("reliability.py")]
+    paths = [
+        RAW_DATA_DIR / f"green_tripdata_2023-{m}.parquet" for m in ("01", "02", "03")
+    ]
+    paths += [
+        Path(output_dir) / x for x in ("train.pkl", "val.pkl", "test.pkl", "dv.pkl")
+    ]
+    paths += [
+        PREPROCESS_SCRIPT,
+        Path(__file__).resolve(),
+        Path(__file__).with_name("reliability.py"),
+    ]
     manifest = {
         "schema_version": 2,
         "git_revision": git_revision(),
         "model_params": MODEL_PARAMS,
         "environment": {
+            "features_sha256": hash_file(
+                PROJECT_DIR / "src" / "mlops_zoomcamp" / "features.py"
+            ),
             "python": sys.version.split()[0],
             "scikit-learn": version("scikit-learn"),
             "mlflow": version("mlflow"),
@@ -128,12 +149,21 @@ def capture_lineage(output_dir: str) -> dict:
         if not path.is_file():
             raise FileNotFoundError(path)
         key = path.relative_to(PROJECT_DIR).as_posix()
-        manifest["files"][key] = {"sha256": hash_file(path), "size_bytes": path.stat().st_size}
-    manifest["pipeline_fingerprint"] = fingerprint_from_manifest(manifest)
+        manifest["files"][key] = {
+            "sha256": hash_file(path),
+            "size_bytes": path.stat().st_size,
+        }
+    manifest["pipeline_fingerprint"] = reliability.fingerprint_from_manifest(manifest)
     return manifest
 
 
-@task(name="train-model", retries=0, cache_policy=NO_CACHE, persist_result=False, log_prints=True)
+@task(
+    name="train-model",
+    retries=0,
+    cache_policy=NO_CACHE,
+    persist_result=False,
+    log_prints=True,
+)
 def train_model(output_dir: str) -> RandomForestRegressor:
     with (Path(output_dir) / "train.pkl").open("rb") as f:
         X_train, y_train = pickle.load(f)
@@ -154,11 +184,17 @@ def evaluate_model(model: RandomForestRegressor, output_dir: str) -> float:
 
 @task(name="quality-gate", retries=0, cache_policy=NO_CACHE)
 def quality_gate(rmse: float) -> bool:
-    return quality_decision(rmse, THRESHOLD)
+    return reliability.quality_decision(rmse, THRESHOLD)
 
 
-@task(name="check-mlflow-availability", retries=2, retry_delay_seconds=[2, 5],
-      retry_condition_fn=should_retry_health_check, cache_policy=NO_CACHE, log_prints=True)
+@task(
+    name="check-mlflow-availability",
+    retries=2,
+    retry_delay_seconds=[2, 5],
+    retry_condition_fn=should_retry_health_check,
+    cache_policy=NO_CACHE,
+    log_prints=True,
+)
 def check_mlflow_availability() -> None:
     # Read-only check; safe to retry. Registration itself is never auto-retried.
     response = requests.get(f"{TRACKING_URI}/health", timeout=5)
@@ -166,40 +202,61 @@ def check_mlflow_availability() -> None:
     print("MLflow tracking server is reachable")
 
 
-@task(name="log-and-optionally-register", retries=0, cache_policy=NO_CACHE,
-      persist_result=False, log_prints=True)
-def record_experiment(model: RandomForestRegressor, rmse: float, accepted: bool,
-                      register: bool, lineage: dict, output_dir: str,
-                      flow_id: str) -> dict:
+@task(
+    name="log-and-optionally-register",
+    retries=0,
+    cache_policy=NO_CACHE,
+    persist_result=False,
+    log_prints=True,
+)
+def record_experiment(
+    model: RandomForestRegressor,
+    rmse: float,
+    accepted: bool,
+    register: bool,
+    lineage: dict,
+    output_dir: str,
+    flow_id: str,
+) -> dict:
     mlflow.set_tracking_uri(TRACKING_URI)
-    mlflow.set_experiment(EXPERIMENT)
+    mlflow.set_experiment(PIPELINE_EXPERIMENT)
 
     with mlflow.start_run(run_name=f"prefect-{flow_id[:8]}") as run:
         mlflow.log_params(MODEL_PARAMS)
         mlflow.log_metric("val_rmse", rmse)
-        mlflow.set_tags({
-            "orchestrator": "prefect",
-            "prefect_flow_run_id": flow_id,
-            "pipeline_fingerprint": lineage["pipeline_fingerprint"],
-            "quality_gate_passed": str(accepted).lower(),
-            "registration_requested": str(register).lower(),
-            "training_period": "2023-01",
-            "validation_period": "2023-02",
-        })
+        mlflow.set_tags(
+            {
+                "orchestrator": "prefect",
+                "prefect_flow_run_id": flow_id,
+                "pipeline_fingerprint": lineage["pipeline_fingerprint"],
+                "quality_gate_passed": str(accepted).lower(),
+                "registration_requested": str(register).lower(),
+                "training_period": "2023-01",
+                "validation_period": "2023-02",
+            }
+        )
         mlflow.log_dict(lineage, "lineage/manifest.json")
-        mlflow.log_artifact(str(Path(output_dir) / "dv.pkl"), artifact_path="preprocessing")
+        mlflow.log_artifact(
+            str(Path(output_dir) / "dv.pkl"), artifact_path="preprocessing"
+        )
         model_info = mlflow.sklearn.log_model(
-            sk_model=model, name="random-forest", serialization_format="skops",
+            sk_model=model,
+            name="random-forest",
+            serialization_format="skops",
             skops_trusted_types=["sklearn.tree._tree.Tree"],
         )
         run_id = run.info.run_id
         model_uri = model_info.model_uri
-        result = {"run_id": run_id, "model_uri": model_uri, "registered_version": None,
-                  "created_new_version": False}
+        result = {
+            "run_id": run_id,
+            "model_uri": model_uri,
+            "registered_version": None,
+            "created_new_version": False,
+        }
 
         if accepted and register:
             client = MlflowClient(tracking_uri=TRACKING_URI)
-            version_info, created = register_once(
+            version_info, created = reliability.register_once(
                 client=client,
                 register_fn=mlflow.register_model,
                 model_name=MODEL_NAME,
@@ -212,11 +269,13 @@ def record_experiment(model: RandomForestRegressor, rmse: float, accepted: bool,
             result["registered_version"] = str(version_info.version)
             result["created_new_version"] = created
 
-        mlflow.set_tags({
-            "registered_version": result["registered_version"] or "none",
-            "created_new_version": str(result["created_new_version"]).lower(),
-            "logged_model_uri": model_uri,
-        })
+        mlflow.set_tags(
+            {
+                "registered_version": result["registered_version"] or "none",
+                "created_new_version": str(result["created_new_version"]).lower(),
+                "logged_model_uri": model_uri,
+            }
+        )
         print(result)
         return result
 
@@ -226,7 +285,7 @@ def training_pipeline(register: bool = False) -> dict:
     flow_id = str(flow_run.id)
     if not flow_id or flow_id == "None":
         raise RuntimeError("This pipeline requires a Prefect flow-run ID")
-    work_dir = str(output_dir_for(OUTPUT_ROOT, flow_id))
+    work_dir = str(reliability.output_dir_for(OUTPUT_ROOT, flow_id))
     preprocess_data(work_dir)
     validate_datasets(work_dir)
     lineage = capture_lineage(work_dir)
@@ -234,13 +293,18 @@ def training_pipeline(register: bool = False) -> dict:
     rmse = evaluate_model(model, work_dir)
     accepted = quality_gate(rmse)
     check_mlflow_availability()
-    result = record_experiment(model, rmse, accepted, register, lineage, work_dir, flow_id)
+    result = record_experiment(
+        model, rmse, accepted, register, lineage, work_dir, flow_id
+    )
     return {"rmse": rmse, "accepted": accepted, "output_dir": work_dir, **result}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--register", action="store_true",
-                        help="Register if quality gate passes; repeat data/code reuses existing version")
+    parser.add_argument(
+        "--register",
+        action="store_true",
+        help="Register if quality gate passes; repeat data/code reuses existing version",
+    )
     args = parser.parse_args()
     training_pipeline(register=args.register)

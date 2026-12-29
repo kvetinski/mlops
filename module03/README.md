@@ -68,7 +68,6 @@ module03/
     test_reliability.py     # pure/offline tests
     test_integration.py     # read-only live service integration test
   run_checks.sh             # run preflight, tests, optional live verification
-  requirements.lock         # generate from the tested local environment
   output/                   # generated per-run artifacts (gitignored)
   .locks/                   # local registry coordination (gitignored)
 ```
@@ -77,12 +76,10 @@ The preprocessing implementation comes from `module02/preprocess_data.py`; it is
 
 ## First-time local setup
 
-From the repository root (`~/work/mlops`) with Python 3.12:
+Start each terminal at the repository root with Python 3.12.
 
 ```bash
-source .venv/bin/activate
-# If provisioning a NEW environment, install the exact tested lock first:
-# python -m pip install -r module03/requirements.lock
+make setup-green
 
 mkdir -p module02/data
 for month in 01 02 03; do
@@ -95,8 +92,8 @@ done
 **Terminal A — MLflow:**
 
 ```bash
-cd ~/work/mlops/module02
-source ../.venv/bin/activate
+source .venvs/green/bin/activate
+cd module02
 mkdir -p artifacts
 mlflow server --backend-store-uri sqlite:///mlflow.db \
   --artifacts-destination ./artifacts --host 127.0.0.1 --port 5000
@@ -105,18 +102,16 @@ mlflow server --backend-store-uri sqlite:///mlflow.db \
 **Terminal B — Prefect:**
 
 ```bash
-cd ~/work/mlops
-source .venv/bin/activate
-prefect config set PREFECT_API_URL=http://127.0.0.1:4200/api
+source .venvs/green/bin/activate
 prefect server start
 ```
 
 **Terminal C — pipeline / tests:**
 
 ```bash
-cd ~/work/mlops
-source .venv/bin/activate
-python module03/pipeline.py                 # track a new run; DO NOT register
+source .venvs/green/bin/activate
+export PREFECT_API_URL=http://127.0.0.1:4200/api
+python -m module03.pipeline                # log a new run
 python module03/verify_artifacts.py        # inspect manifest in latest run
 ```
 
@@ -125,7 +120,7 @@ Dashboards: Prefect <http://127.0.0.1:4200>, MLflow <http://127.0.0.1:5000>.
 To explicitly request registration:
 
 ```bash
-python module03/pipeline.py --register
+python -m module03.pipeline --register
 ```
 
 When inputs, code, configuration and recorded environment match an earlier fingerprint, the local registry guard attempts to reuse the existing version instead of creating another. Every invocation still preprocesses and retrains; it does **not** cache the fitted model.
@@ -133,11 +128,11 @@ When inputs, code, configuration and recorded environment match an earlier finge
 ## Validation and release checks
 
 ```bash
-# Offline syntax, dependency and reliability checks
+# Offline dependency and reliability checks
 bash module03/run_checks.sh
 
 # With BOTH local servers running, verify existing experiment artifacts
-bash module03/run_checks.sh --live
+make live-pipeline
 ```
 
 A separate failure exercise is provided:

@@ -2,7 +2,7 @@
 
 A locally deployable **FastAPI inference service** for predicting NYC green taxi trip duration. The service serves a Random Forest model trained and registered in Modules 2–3, loads a matching `DictVectorizer` on startup, and runs inside a Docker image **without requiring a live MLflow server**.
 
-This module covers model packaging, online inference, input validation, Docker deployment, integration tests, and HTTP load benchmarking. It is a **custom online-serving extension** to the MLOps Zoomcamp work; the course's batch-inference exercise is a separate deliverable and is **not documented as completed here**.
+The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi model. [Module 6](../module06/README.md) tests that scorer with local S3 storage.
 
 ## Status
 
@@ -13,8 +13,8 @@ This module covers model packaging, online inference, input validation, Docker d
 | FastAPI `/health` and `/predict`          | Implemented; smoke test passed                         |
 | Docker image (single Uvicorn worker)      | Built and smoke-tested on Ubuntu using host networking |
 | Benchmark runs at concurrency 1, 4, 16    | Completed; plots shown below                           |
-| API integration test suite                | Included; final pytest output not recorded here        |
-| Official course batch deployment exercise | Not included yet                                       |
+| API integration test suite                | 12 HTTP tests passed against the local image           |
+| Official course batch deployment exercise | [Notebook and CLI](homework)                           |
 
 ## Architecture
 
@@ -77,10 +77,8 @@ module04/
 ├── api.py                         # FastAPI application
 ├── check_inference.py             # One-off prediction via MLflow registry
 ├── package_model.py               # Copy registered model + vectorizer locally
-├── prepare_api_requirements.py    # Pin API-serving requirements
-├── requirements-api.txt           # Generated, pinned serving dependencies
-├── Dockerfile
-├── .dockerignore
+├── Dockerfile                     # Uses the root .dockerignore and uv.lock
+├── homework/                      # Yellow Taxi batch scorer
 ├── smoke_test.py                   # HTTP smoke check
 ├── benchmark_api.py               # HTTP load generator; JSON reports
 ├── plot_benchmarks.py             # Plot latency, throughput, failure rate
@@ -105,7 +103,7 @@ Returns HTTP 200 when the application has completed startup and is serving reque
 {"status": "ok", "model": "models:/nyc-green-taxi-rf/2"}
 ```
 
-The `model` field is descriptive metadata; the deployed instance actually loads the **packaged local artifact**.
+The `model` field comes from `registered_model_meta` in the local model package. The API does not contact the registry at runtime.
 
 ### `POST /predict`
 
@@ -123,23 +121,25 @@ Approximate response for the tested artifacts:
 {"duration_minutes": 18.61}
 ```
 
-Location IDs must be positive integers; `trip_distance` must be positive. FastAPI/Pydantic rejects invalid requests with **HTTP 422**. The output is an estimated duration, **not** a guarantee of actual travel time. No authentication or request rate limiting has been added.
+Location IDs must be positive integers. Distance must be finite and positive. Invalid requests return HTTP 422. A duration estimate using actual metered distance is suitable for historical replay. A pickup-time service would need a distance estimate available before the trip.
 
 ## Reproduce locally
 
-Commands assume the repository root is `~/work/mlops` and a Python virtual environment exists there.
+Run from the repository root. Complete [Module 2](../module02/README.md) first.
 
 ### 1. Package the model (one-time step)
 
 With the MLflow server available at `http://127.0.0.1:5000` and the original `module02/output/dv.pkl` present:
 
 ```bash
-cd ~/work/mlops
-source .venv/bin/activate
+make setup-green
+source .venvs/green/bin/activate
+# Use the version assigned by your registry. The original experiment used 2.
+export TAXI_MODEL_VERSION=2
 python module04/package_model.py
 ```
 
-This downloads registered model version 2, copies the fitted vectorizer, and verifies feature dimensions. **Only load the pickle and serialized model from trusted sources.**
+This downloads the selected registered model, copies the fitted vectorizer, and verifies feature dimensions. **Only load the pickle and serialized model from trusted sources.**
 
 ### 2. Start the API without MLflow
 
@@ -154,13 +154,10 @@ Open `http://127.0.0.1:8001/docs` for interactive API documentation.
 ### 3. Docker deployment
 
 ```bash
-python module04/prepare_api_requirements.py
-
-# On machines where Docker bridge DNS fails, host networking can help builds.
-docker build --network=host -t taxi-duration-api:local module04
+docker build -f module04/Dockerfile -t taxi-duration-api:local .
 
 # Verified development workaround for this Ubuntu/VPN network setup:
-docker run --rm --name taxi-duration-host --network host \
+docker run --rm --name taxi-duration-host --network host --no-healthcheck \
   taxi-duration-api:local \
   python -m uvicorn module04.api:app \
     --host 127.0.0.1 --port 8001
@@ -171,6 +168,8 @@ In a second terminal:
 ```bash
 python module04/smoke_test.py
 ```
+
+The host example changes the application port and disables the image’s port 8000 health check. Use `make live-api` to test port 8001. Add `--network host` to the build command if the Docker bridge cannot resolve package hosts.
 
 **Networking note:** the initial Docker bridge deployment exposed `127.0.0.1:8001:8000`, but host-to-container requests timed out while the internal Docker health check returned HTTP 200. Using `--network host` fixed connectivity and the smoke test passed. This is a **development-specific workaround**, not evidence that the underlying Docker/VPN routing issue is resolved. Host networking also reduces network isolation; investigate bridge networking before production deployment.
 
@@ -193,14 +192,13 @@ python module04/smoke_test.py
 
 The test checks `GET /health`, a known prediction (~18.61 min), and rejection of a negative distance (HTTP 422).
 
-HTTP integration tests (included; run against the live service):
+Run the integration tests against the live service.
 
 ```bash
-TAXI_API_URL=http://127.0.0.1:8001 \
-  python -m pytest -v module04/tests/test_api.py
+TAXI_API_URL=http://127.0.0.1:8001 make live-api
 ```
 
-Ten test cases cover health, regression output, deterministic results, invalid input, missing fields, and a batch of 24 concurrent requests. **Do not report these tests as passing until the actual local pytest run has succeeded.**
+All 12 cases passed locally with the packaged version 2 model. They cover health metadata, the reference prediction, repeatability, invalid and missing fields, and 24 concurrent requests. The recorded prediction is specific to the original model.
 
 ## HTTP performance benchmark
 
@@ -217,19 +215,19 @@ python module04/plot_benchmarks.py
 
 ### Observed results
 
-The following values are **approximations read from the supplied plots**; use the corresponding `c*.json` files when reporting exact percentiles.
+The table and plots show the original measurements from the local JSON reports, rounded to two decimal places.
 
 | Concurrency | Throughput (requests/s) | p50 (ms) | p95 (ms) | p99 (ms) | HTTP failures |
 | ----------: | ----------------------: | -------: | -------: | -------: | ------------: |
-|           1 |                    ~461 |     ~2.0 |     ~3.0 |     ~3.4 |            0% |
-|           4 |                    ~469 |     ~8.5 |    ~10.4 |    ~11.7 |            0% |
-|          16 |                    ~479 |      ~33 |      ~39 |      ~44 |            0% |
+| 1 | 460.80 | 2.00 | 3.13 | 3.35 | 0% |
+| 4 | 468.78 | 8.46 | 10.34 | 11.66 | 0% |
+| 16 | 478.59 | 33.10 | 39.19 | 43.60 | 0% |
 
-![HTTP latency percentiles vs concurrency](reports/latency_vs_concurrency.png)
+![HTTP latency percentiles vs concurrency](docs/benchmark_plots/latency_vs_concurrency.png)
 
-![HTTP throughput vs concurrency](reports/throughput_vs_concurrency.png)
+![HTTP throughput vs concurrency](docs/benchmark_plots/throughput_vs_concurrency.png)
 
-![HTTP failure rate vs concurrency](reports/error_rate_vs_concurrency.png)
+![HTTP failure rate vs concurrency](docs/benchmark_plots/error_rate_vs_concurrency.png)
 
 ### Interpretation
 
@@ -249,26 +247,24 @@ These observations are **consistent with an early throughput bottleneck or load-
 - The benchmark throughput is **all completed requests / wall-clock duration**, rather than successful-only throughput.
 - No sustained soak test, memory-leak analysis, or cold-start measurement.
 
-## Next improvements
+## Yellow Taxi batch exercise
 
-1. Run the full pytest suite and store the summary.
-2. Repeat the load test with multiple trials and larger sample sizes; capture CPU/memory and report median throughput with spread.
-3. Package the fitted vectorizer as part of the registered model itself, with a shared version/fingerprint.
-4. Add structured request metrics, logging, tracing, and readiness checks.
-5. Complete the course's batch-inference exercise and document it separately.
-6. Add a CI job for syntax checks, tests, Docker builds, and artifact provenance checks.
+The [notebook](homework/batch_scoring.ipynb) and [CLI](homework/score.py) use a course model trained with scikit-learn 1.5.0. From the repository root, verify the model before loading it and download the March 2023 file if needed.
 
-## Git hygiene
-
-Keep raw data, local model assets, virtual environments, caches, and generated JSON reports out of Git. Commit **source, Dockerfile, pinned dependency manifests, README, and the three benchmark PNG files** so the performance evidence renders in GitHub.
-
-Suggested exclusions:
-
-```gitignore
-module04/artifacts/
-module04/reports/
-module04/__pycache__/
-module04/tests/__pycache__/
+```bash
+make setup-batch model
+mkdir -p module04/homework/data
+curl -fL -o module04/homework/data/yellow_tripdata_2023-03.parquet \
+  https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2023-03.parquet
+.venvs/batch/bin/python module04/homework/score.py 2023 3
 ```
 
-The documentation and plots are reproducible from the original JSON reports; those reports should be retained locally or in a suitable versioned artifact store if exact benchmark auditability is required.
+The CLI writes to `module04/homework/output/`. For the notebook, run `make notebook-batch` and launch `.venvs/notebook-batch/bin/jupyter lab --notebook-dir=module04/homework`. The homework Dockerfile is the separate course exercise with a prebuilt model. Use [Module 6](../module06/README.md) for the Python 3.12 image tested against S3.
+
+## Next improvements
+
+- Bundle the encoder and estimator in one versioned model and verify their compatibility.
+- Repeat the benchmark with multiple trials and CPU and memory measurements.
+- Add request metrics, tracing and readiness checks.
+
+Keep local models, raw data and new benchmark reports in their ignored directories. The three historical plots live under `docs/benchmark_plots/`.

@@ -1,11 +1,15 @@
-
-cat > .gitignore <<'EOF'
 # Python environments
 .venv/
+.venvs/
 venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -17,7 +21,8 @@ mlruns/
 mlflow.db
 models/
 
-# Upstream learning materials
+# Local notes and upstream learning materials
+/review/
 course/
 
 # Local configuration
@@ -29,41 +34,37 @@ course/
 .idea/
 .vscode/
 .DS_Store
-EOF
 
 # Module 2 generated files
 module02/data/
 module02/output/
 module02/artifacts/
-module02/mlflow.db
-
 
 # Module 3 generated files
 module03/.locks/
 module03/output/
 
-
 # Module 4 generated files
 module04/artifacts/
 module04/reports/
-module04/tests/__pycache__/
-
+module04/homework/model.bin
+module04/homework/model.bin.*
+module04/homework/data/
+module04/homework/output/
 
 # Module 5 generated files
 module05/data/
+module05/reports/local/
 
 # Module 6 generated files
-**/.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-*.tfvars.json
 module06/homework/model.bin
 module06/**/data/
 module06/**/output/
+
+# Terraform provider cache and state (keep .terraform.lock.hcl)
 .terraform/
-terraform.tfstate
-terraform.tfstate.*
+*.tfstate
+*.tfstate.*
 *.tfplan
 crash.log
 crash.*.log

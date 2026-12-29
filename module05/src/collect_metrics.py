@@ -5,7 +5,6 @@ from pathlib import Path
 import pandas as pd
 import psycopg
 
-
 ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT / "module05/data/current.parquet"
 
@@ -16,10 +15,7 @@ def calculate_daily_metrics():
     df["day"] = pd.to_datetime(df["trip_date"]).dt.date
 
     # Include only March 2024 observations.
-    df = df[
-        (df["day"] >= date(2024, 3, 1))
-        & (df["day"] < date(2024, 4, 1))
-    ]
+    df = df[(df["day"] >= date(2024, 3, 1)) & (df["day"] < date(2024, 4, 1))]
 
     daily = df.groupby("day", as_index=False).agg(
         trips=("fare_amount", "size"),
@@ -50,7 +46,8 @@ def store_metrics(daily):
             """)
 
             for row in daily.itertuples(index=False):
-                cur.execute("""
+                cur.execute(
+                    """
                     INSERT INTO daily_data_quality (
                         day, trips, median_fare, median_distance,
                         negative_fares, long_distance_trips
@@ -64,14 +61,16 @@ def store_metrics(daily):
                         long_distance_trips =
                             EXCLUDED.long_distance_trips,
                         updated_at = NOW()
-                """, (
-                    row.day,
-                    int(row.trips),
-                    float(row.median_fare),
-                    float(row.median_distance),
-                    int(row.negative_fares),
-                    int(row.long_distance_trips),
-                ))
+                """,
+                    (
+                        row.day,
+                        int(row.trips),
+                        float(row.median_fare),
+                        float(row.median_distance),
+                        int(row.negative_fares),
+                        int(row.long_distance_trips),
+                    ),
+                )
 
 
 def main():

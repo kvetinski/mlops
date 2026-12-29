@@ -1,4 +1,3 @@
-
 import pickle
 import shutil
 import tempfile
@@ -8,11 +7,10 @@ import mlflow
 import mlflow.artifacts
 import mlflow.sklearn
 
+from mlops_zoomcamp.config import MODEL_URI, TRACKING_URI
 
 ROOT = Path(__file__).resolve().parent.parent
 
-MODEL_URI = "models:/nyc-green-taxi-rf/2"
-TRACKING_URI = "http://127.0.0.1:5000"
 
 ARTIFACTS_DIR = ROOT / "module04" / "artifacts"
 MODEL_DIR = ARTIFACTS_DIR / "model"
@@ -50,9 +48,7 @@ def main():
     expected = model.n_features_in_
 
     if actual != expected:
-        raise RuntimeError(
-            f"Feature mismatch: {actual} != {expected}"
-        )
+        raise RuntimeError(f"Feature mismatch: {actual} != {expected}")
 
     print("Model URI:", MODEL_URI)
     print("Model directory:", MODEL_DIR)

@@ -1,8 +1,8 @@
 """Calculate daily Evidently PSI drift and upsert results into PostgreSQL.
 
 Run from repository root:
-    module05/.venv/bin/python module05/src/collect_drift.py --day 2024-03-03 --dry-run
-    module05/.venv/bin/python module05/src/collect_drift.py
+    .venvs/monitoring/bin/python module05/src/collect_drift.py --day 2024-03-03 --dry-run
+    .venvs/monitoring/bin/python module05/src/collect_drift.py
 
 Requires MONITORING_DATABASE_URL for database writes, not for --dry-run.
 """
@@ -17,7 +17,6 @@ import pandas as pd
 import psycopg
 from evidently import DataDefinition, Dataset, Report
 from evidently.presets import DataDriftPreset
-
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "module05" / "data"
@@ -94,7 +93,9 @@ def collect(reference: pd.DataFrame, current: pd.DataFrame, requested_day: date 
         )
 
 
-def upsert_metrics(conn: psycopg.Connection, day: date, rows: int, reference_rows: int, metrics):
+def upsert_metrics(
+    conn: psycopg.Connection, day: date, rows: int, reference_rows: int, metrics
+):
     with conn.cursor() as cur:
         cur.execute("""
             CREATE TABLE IF NOT EXISTS daily_feature_drift (
@@ -111,7 +112,8 @@ def upsert_metrics(conn: psycopg.Connection, day: date, rows: int, reference_row
                 PRIMARY KEY (day, feature, reference_period)
             )
         """)
-        cur.executemany("""
+        cur.executemany(
+            """
             INSERT INTO daily_feature_drift (
                 day, feature, reference_period, method, threshold,
                 score, drift_detected, current_rows, reference_rows
@@ -124,19 +126,37 @@ def upsert_metrics(conn: psycopg.Connection, day: date, rows: int, reference_row
                 current_rows = EXCLUDED.current_rows,
                 reference_rows = EXCLUDED.reference_rows,
                 updated_at = NOW()
-        """, [
-            (day, feature, REFERENCE_PERIOD, METHOD, THRESHOLD,
-             score, detected, rows, reference_rows)
-            for feature, score, detected in metrics
-        ])
+        """,
+            [
+                (
+                    day,
+                    feature,
+                    REFERENCE_PERIOD,
+                    METHOD,
+                    THRESHOLD,
+                    score,
+                    detected,
+                    rows,
+                    reference_rows,
+                )
+                for feature, score, detected in metrics
+            ],
+        )
 
 
 def main():
     parser = argparse.ArgumentParser(description="Daily taxi data drift monitoring")
-    parser.add_argument("--day", type=date.fromisoformat, default=None,
-                        help="Process only this YYYY-MM-DD date")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Calculate metrics without writing to PostgreSQL")
+    parser.add_argument(
+        "--day",
+        type=date.fromisoformat,
+        default=None,
+        help="Process only this YYYY-MM-DD date",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Calculate metrics without writing to PostgreSQL",
+    )
     args = parser.parse_args()
     if args.day and args.day.strftime("%Y-%m") != CURRENT_MONTH:
         parser.error(f"--day must fall in {CURRENT_MONTH}")
@@ -145,8 +165,11 @@ def main():
     current = pd.read_parquet(DATA_DIR / "current.parquet")
     current["trip_day"] = pd.to_datetime(current["trip_date"]).dt.date
     current = current.loc[
-        current["trip_day"].map(lambda d: d is not None and pd.notna(d)
-                                and d.strftime("%Y-%m") == CURRENT_MONTH)
+        current["trip_day"].map(
+            lambda d: (
+                d is not None and pd.notna(d) and d.strftime("%Y-%m") == CURRENT_MONTH
+            )
+        )
     ].copy()
 
     database_url = None if args.dry_run else os.environ.get("MONITORING_DATABASE_URL")
@@ -176,8 +199,10 @@ def main():
 
     if not count_days:
         raise RuntimeError("No days processed")
-    print(f"Completed: {count_days} day(s), {count_rows} metrics" +
-          (" (dry run)" if args.dry_run else " stored in PostgreSQL"))
+    print(
+        f"Completed: {count_days} day(s), {count_rows} metrics"
+        + (" (dry run)" if args.dry_run else " stored in PostgreSQL")
+    )
 
 
 if __name__ == "__main__":

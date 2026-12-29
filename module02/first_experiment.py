@@ -1,7 +1,7 @@
-
 import mlflow
 
-TRACKING_URI = "http://127.0.0.1:5000"
+from mlops_zoomcamp.config import TRACKING_URI
+
 
 def main():
     mlflow.set_tracking_uri(TRACKING_URI)

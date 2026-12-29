@@ -1,17 +1,16 @@
-from pathlib import Path 
 import pickle
+from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
-
 from mlflow.tracking import MlflowClient
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import root_mean_squared_error
 
+from mlops_zoomcamp.config import HPO_EXPERIMENT, MODEL_NAME, TRACKING_URI
+
 DATA_DIR = Path(__file__).resolve().parent / "output"
 
-TRACKING_URI = "http://127.0.0.1:5000"
-MODEL_NAME = "nyc-green-taxi-rf"
 
 RF_PARAMS = [
     "max_depth",
@@ -21,9 +20,11 @@ RF_PARAMS = [
     "random_state",
 ]
 
+
 def load_pickle(filename):
     with open(DATA_DIR / filename, "rb") as f:
         return pickle.load(f)
+
 
 def main():
     mlflow.set_tracking_uri(TRACKING_URI)
@@ -31,10 +32,7 @@ def main():
 
     client = MlflowClient()
 
-    
-    experiment = client.get_experiment_by_name(
-        "random-forest-hyperopt"
-    )
+    experiment = client.get_experiment_by_name(HPO_EXPERIMENT)
 
     if experiment is None:
         raise RuntimeError("HPO experiment not found")
@@ -52,10 +50,7 @@ def main():
     best_run = runs[0]
     best_run_id = best_run.info.run_id
 
-    params = {
-        key: int(best_run.data.params[key])
-        for key in RF_PARAMS
-    }
+    params = {key: int(best_run.data.params[key]) for key in RF_PARAMS}
 
     # Load processed datasets
     X_train, y_train = load_pickle("train.pkl")
@@ -65,30 +60,30 @@ def main():
     with mlflow.start_run(run_name="selected-model") as run:
         mlflow.log_params(params)
 
-        mlflow.set_tags({
-            "source_hpo_run_id": best_run_id,
-            "training_period": "2023-01",
-            "validation_period": "2023-02",
-            "test_period": "2023-03",
-        })
+        mlflow.set_tags(
+            {
+                "source_hpo_run_id": best_run_id,
+                "training_period": "2023-01",
+                "validation_period": "2023-02",
+                "test_period": "2023-03",
+            }
+        )
 
         # Reproduce the selected model
         model = RandomForestRegressor(**params)
         model.fit(X_train, y_train)
 
         # Evaluate
-        val_rmse = root_mean_squared_error(
-            y_val, model.predict(X_val)
-        )
+        val_rmse = root_mean_squared_error(y_val, model.predict(X_val))
 
-        test_rmse = root_mean_squared_error(
-            y_test, model.predict(X_test)
-        )
+        test_rmse = root_mean_squared_error(y_test, model.predict(X_test))
 
-        mlflow.log_metrics({
-            "val_rmse": float(val_rmse),
-            "test_rmse": float(test_rmse),
-        })
+        mlflow.log_metrics(
+            {
+                "val_rmse": float(val_rmse),
+                "test_rmse": float(test_rmse),
+            }
+        )
 
         # Store the fitted feature encoder
         mlflow.log_artifact(
@@ -101,11 +96,8 @@ def main():
             name="random-forest",
             registered_model_name=MODEL_NAME,
             serialization_format="skops",
-            skops_trusted_types=[
-                "sklearn.tree._tree.Tree"
-            ],
+            skops_trusted_types=["sklearn.tree._tree.Tree"],
         )
-
 
         print(f"Validation RMSE: {val_rmse:.4f}")
         print(f"Test RMSE: {test_rmse:.4f}")

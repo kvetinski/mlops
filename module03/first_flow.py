@@ -1,19 +1,14 @@
-
 from pathlib import Path
+
 from prefect import flow, task
 from prefect.cache_policies import NO_CACHE
 
-
-DATA_DIR = (
-    Path(__file__).resolve().parent.parent
-    / "module02"
-    / "output"
-)
+DATA_DIR = Path(__file__).resolve().parent.parent / "module02" / "output"
 
 
 @task(
-    name="check-artifact", 
-    log_prints=True,     
+    name="check-artifact",
+    log_prints=True,
     cache_policy=NO_CACHE,
 )
 def check_artifact(filename: str) -> tuple[str, int]:
@@ -30,9 +25,7 @@ def check_artifact(filename: str) -> tuple[str, int]:
 
 
 @task(name="summarize-artifacts", log_prints=True)
-def summarize_artifacts(
-    artifacts: list[tuple[str, int]]
-) -> int:
+def summarize_artifacts(artifacts: list[tuple[str, int]]) -> int:
 
     total_size = sum(size for _, size in artifacts)
 
@@ -52,10 +45,7 @@ def taxi_data_readiness():
         "dv.pkl",
     ]
 
-    artifacts = [
-        check_artifact(filename)
-        for filename in filenames
-    ]
+    artifacts = [check_artifact(filename) for filename in filenames]
 
     total = summarize_artifacts(artifacts)
 
