@@ -55,6 +55,12 @@ TAXI_MODEL_VERSION=2 python module04/check_inference.py
 - [Feature drift](../../module05/src/collect_drift.py) updates `daily_feature_drift` by day, feature and reference period. Changing method or threshold under that same key replaces the previous measurement.
 - [Grafana](../../module05/dashboards/green_taxi_monitoring.json) reads these tables. There is no prediction ID or deployed model version in this path.
 
+### Replay quality
+
+The [versioned schema](../../module05/sql/replay_v1.sql) isolates replay results from the original collectors. A dataset ID binds the January 2023, March 2023 and March 2024 Parquet hashes. Each replay run binds that ID to the package URI, model fingerprint and evaluation contract. A [prediction](../../module05/src/replay.py) belongs to one run and one source row. Its ride ID is the idempotency key for the same [HTTP request](../../module04/README.md#api-contract). A left join on run and ride keeps every prediction visible until the label arrives.
+
+The [seasonal collector](../../module05/src/seasonal.py) keys PSI by dataset, day, reference, feature, method and threshold. Two models on the same files share the drift measurements. Their predictions, outcome cutoffs and error curves remain separate. Use the [runbook](../operations/runbooks/replay-quality.md) to check a model or repeat a delivery.
+
 ## Yellow Taxi batch
 
 [Model retrieval](../../module06/scripts/fetch_model.sh) checks the [pinned digest](../../module06/homework/model.sha256). The [batch CLI](../../module06/homework/batch.py) reads the requested partition under `module04/homework/data/` by default, filters it, scores retained rows, and writes `module06/homework/output/yellow_tripdata_YYYY-MM_predictions.parquet`.

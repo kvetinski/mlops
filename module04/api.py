@@ -162,7 +162,7 @@ class ReplayPrediction(PredictionResponse):
     model: ModelMetadata
 
 
-def load_package():
+def load_package_with_details():
     directory = ARTIFACTS_DIR / "bundle"
     if directory.exists():
         model, details = load_replay(directory)
@@ -195,6 +195,11 @@ def load_package():
             }
         ),
     )
+    return model, metadata, details
+
+
+def load_package():
+    model, metadata, _ = load_package_with_details()
     return model, metadata
 
 
@@ -286,22 +291,24 @@ def predict(trip: TaxiTrip):
     return PredictionResponse(duration_minutes=float(output[0]))
 
 
+def keyed_prediction_id(key: UUID, trip: ReplayTrip, metadata: ModelMetadata) -> UUID:
+    """Keep the offline replay and HTTP retry identity identical."""
+    return uuid5(
+        NAMESPACE_URL,
+        digest([str(key), trip.model_dump(), metadata.uri, metadata.sha256]),
+    )
+
+
 @app.post("/v1/predict")
 def predict_v1(
     trip: ReplayTrip, idempotency_key: Annotated[UUID | None, Header()] = None
 ) -> ReplayPrediction:
     result = predict(trip)
     metadata = model_metadata()
-    # One ID per event, even for identical trips. A keyed retry is stateless.
     prediction_id = (
         uuid4()
         if idempotency_key is None
-        else uuid5(
-            NAMESPACE_URL,
-            digest(
-                [str(idempotency_key), trip.model_dump(), metadata.uri, metadata.sha256]
-            ),
-        )
+        else keyed_prediction_id(idempotency_key, trip, metadata)
     )
     annotate(prediction_id=str(prediction_id))
     return ReplayPrediction(

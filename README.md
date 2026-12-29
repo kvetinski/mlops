@@ -26,7 +26,7 @@ flowchart LR
 | [Yellow Taxi batch](module06/README.md#verify-a-batch-output) | Completed trips with timestamps for filtering and zones for scoring | Parquet with ride IDs and predicted minutes, plus a manifest for verifying the partition |
 | [Pickup experiment](docs/experiments/pickup-time-feature-comparison.md) | Pickup zone, local hour and weekday | Offline comparison of feature sets and eligible populations |
 
-[Trace a request or failed job](docs/operations/runbooks/runtime.md) from its correlation ID to the running release. The operations dashboard tracks latency, HTTP errors, resource use and job completion. [Historical monitoring](module05/README.md) compares trip populations separately. Neither dashboard measures prediction accuracy.
+[Trace a request or failed job](docs/operations/runbooks/runtime.md) from its correlation ID to the running release. The operations dashboard tracks latency, HTTP errors, resource use and job completion. [Replay monitoring](docs/operations/runbooks/replay-quality.md) scores historical trips with a packaged model and joins delayed durations to measure error alongside seasonal input drift.
 
 ## Quick start
 
@@ -45,6 +45,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 | --- | --- | --- |
 | How accurate is a model trained and scored on the broader pickup population? | [9.23 minutes RMSE on 69,384 labeled March 2023 trips](docs/experiments/pickup-time-feature-comparison.md) | The larger population includes rides with unusable metered distance. Trips without valid labels remain unmeasured. |
 | Did tuning help on routes absent from training? | [March replay error rose from 9.69 to 9.70 minutes on 2,828 trips on unseen routes](docs/experiments/model-selection.md) | Overall RMSE improved by 0.011 minutes. The average hides a small regression on those trips. |
+| Did weekend drift always coincide with worse accuracy? | [Both location features drifted on all ten weekend days against the January reference. Error rose on four.](module05/README.md#replay-results) | The replay compares each day with the same model's March 2023 weekend RMSE. |
 | Did more concurrency improve throughput? | [461 to 479 requests/s as concurrency rose from 1 to 16](docs/experiments/inference-benchmarks.md) | The 95th percentile latency rose from 3.13 to 39.19 ms in brief single-host tests. |
 | Does the Yellow Taxi job reproduce the reference output? | [3,316,216 predictions averaging 14.2039 minutes](module06/README.md#quality-and-regression-testing) | This checks scoring consistency. Assessing accuracy also requires comparing predictions with actual durations. |
 

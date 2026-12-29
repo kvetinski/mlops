@@ -72,15 +72,12 @@ def validate_schema(raw: pd.DataFrame) -> None:
             raise ValueError(f"{column} must be numeric")
 
 
-def validate_month(
-    raw: pd.DataFrame, month: str, *, require_label_by_month_end: bool = False
-) -> GreenMonth:
-    """Count overlapping failures on raw rows, then apply each exclusion once."""
+def _input_failures(raw: pd.DataFrame, month: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate completed rides without conditioning on their eventual duration."""
     validate_schema(raw)
     start = pd.Timestamp(datetime.strptime(month, "%Y-%m"))
     end = start + pd.offsets.MonthBegin()
     pickup, dropoff = raw[PICKUP], raw[DROPOFF]
-    minutes = duration_minutes(raw, "green")
     distance = raw[DISTANCE]
 
     def invalid_zone(column: str) -> pd.Series[bool]:
@@ -91,13 +88,9 @@ def validate_month(
         "missing_pickup_time": pickup.isna(),
         "missing_dropoff_time": dropoff.isna(),
         "pickup_outside_month": (pickup < start) | (pickup >= end),
-        "duration_outside_1_60": minutes.notna() & ~valid_duration(minutes),
         "missing_pickup_zone": raw[PU].isna(),
         "invalid_pickup_zone": invalid_zone(PU),
     }
-    if require_label_by_month_end:
-        # A January ride that ends in February has no label at the training cutoff.
-        shared["label_unavailable_at_cutoff"] = dropoff >= end
     finite = np.isfinite(distance)
     replay_only = {
         "missing_dropoff_zone": raw[DO].isna(),
@@ -108,8 +101,33 @@ def validate_month(
         "negative_distance": finite & (distance < 0),
         "distance_over_limit": finite & (distance > MAX_DISTANCE_MILES),
     }
-    failures = pd.DataFrame({**shared, **replay_only}, index=raw.index).fillna(False)
-    pickup_ok = ~failures[list(shared)].any(axis=1)
+    return (
+        pd.DataFrame(shared, index=raw.index).fillna(False),
+        pd.DataFrame(replay_only, index=raw.index).fillna(False),
+    )
+
+
+def replay_inputs(raw: pd.DataFrame, month: str) -> pd.DataFrame:
+    """Keep completed events with usable inputs, even before labels arrive."""
+    shared, extra = _input_failures(raw, month)
+    ok = ~shared.any(axis=1) & ~extra.any(axis=1)
+    return raw.loc[ok, [PU, DO, DISTANCE]].astype(
+        {PU: "int64", DO: "int64", DISTANCE: "float64"}
+    )
+
+
+def validate_month(
+    raw: pd.DataFrame, month: str, *, require_label_by_month_end: bool = False
+) -> GreenMonth:
+    """Count overlapping failures on raw rows, then apply each exclusion once."""
+    shared, extra = _input_failures(raw, month)
+    minutes = duration_minutes(raw, "green")
+    shared["duration_outside_1_60"] = minutes.notna() & ~valid_duration(minutes)
+    if require_label_by_month_end:
+        end = pd.Timestamp(month + "-01") + pd.offsets.MonthBegin()
+        shared["label_unavailable_at_cutoff"] = raw[DROPOFF] >= end
+    pickup_ok = ~shared.any(axis=1)
+    failures = pd.concat([shared, extra], axis=1)
     replay_ok = ~failures.any(axis=1)
     # Explicit allowlists prevent completed-trip columns from reaching pickup features.
     cohort = raw.loc[pickup_ok, [PU, PICKUP]].copy()

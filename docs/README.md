@@ -21,7 +21,7 @@
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |
 | Trace a slow request or a failed job to its release | [Runtime dashboard, logs and traces](operations/runbooks/runtime.md) |
-| Investigate a drift flag | [Monitoring results and seasonal effects](../module05/README.md#weekday-and-weekend-analysis) |
+| Investigate a drift flag or missing labels | [Replay quality runbook](operations/runbooks/replay-quality.md) · [Seasonal comparisons and segment error](../module05/README.md#replay-results) |
 
 An architecture decision record (ADR) explains a choice and when to reconsider it. Experiments preserve measurements and their limits. The module guides below contain the commands for each workload.
 
@@ -33,5 +33,5 @@ An architecture decision record (ADR) explains a choice and when to reconsider i
 | [02 · Model registry](../module02/README.md) | Prepare Green Taxi data, tune a forest and verify a model version | [Preprocessing](../module02/preprocess_data.py) · [Registration](../module02/register_model.py) |
 | [03 · Orchestration](../module03/README.md) | Train with fixed parameters and inspect the MLflow manifest | [Prefect flow](../module03/pipeline.py) |
 | [04 · Inference](../module04/README.md) | Package and serve Green Taxi replay or run the separate Yellow Taxi exercise | [FastAPI](../module04/api.py) · [Yellow scorer](../module04/homework/score.py) |
-| [05 · Monitoring](../module05/README.md) | Replay daily data quality and drift metrics | [Collector](../module05/src/collect_drift.py) · [Dashboard](../module05/dashboards/green_taxi_monitoring.json) |
+| [05 · Monitoring](../module05/README.md) | Compare feature drift with delayed replay error | [Scorer](../module05/src/replay.py) · [Seasonal references](../module05/src/seasonal.py) · [Dashboard](../module05/dashboards/green_replay_v1.json) |
 | [06 · Delivery](../module06/README.md) | Score a batch on disk or test the image against local S3 storage | [Batch CLI](../module06/homework/batch.py) · [Integration workflow](../.github/workflows/module06-ci.yml) |

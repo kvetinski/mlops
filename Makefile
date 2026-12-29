@@ -10,7 +10,7 @@ SOURCES := ci conftest.py src tests module01 module02 module03 module04 module05
 
 .PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
-        observability-up observability-down live-observability
+        observability-up observability-down live-observability replay-monitoring live-replay test-replay-db
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -57,6 +57,19 @@ live-pipeline: setup-green
 
 live-monitoring: setup-monitoring
 	bash module05/run_checks.sh --live
+
+replay-monitoring: setup-green setup-monitoring
+	$(MONITORING)/python -m module05.src.seasonal
+	@set -e; run=$$($(GREEN)/python -m module05.src.replay score); \
+	echo "Replay run $$run"; \
+	$(GREEN)/python -m module05.src.replay labels --run "$$run" --as-of 2024-04-03; \
+	$(MONITORING)/python -m module05.src.check_replay --run "$$run"
+
+live-replay: setup-monitoring
+	$(MONITORING)/python -m module05.src.check_replay
+
+test-replay-db: setup-green
+	$(GREEN)/python -m pytest -q -m integration tests/test_replay.py
 
 live-batch: setup-batch model
 	$(MAKE) -f module06/Makefile integration

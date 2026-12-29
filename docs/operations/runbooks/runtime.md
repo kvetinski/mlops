@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) / Operations · [Dashboard](../../../infrastructure/observability/runtime.json) · [Live check](../../../module05/src/check_runtime.py)
 
-Use the **Taxi operations** dashboard for current service health and job completion. The separate [historical dashboard](../../../module05/README.md) measures changes in trip populations. Neither measures current prediction accuracy.
+Use the **Taxi operations** dashboard for current service health and job completion. For a historical comparison of trip populations and model error, use the [replay quality runbook](replay-quality.md). Live HTTP requests have no outcome feed.
 
 ## Start the local lab
 

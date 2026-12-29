@@ -24,6 +24,16 @@ jobs:
   replay:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: replay_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,3 +43,7 @@ jobs:
           python-version: "3.12"
       - name: Train a synthetic model and exercise both HTTP contracts in Docker
         run: make ci-api
+      - name: Verify delayed labels, retry behavior and dashboard SQL in PostgreSQL
+        env:
+          REPLAY_TEST_DATABASE_URL: postgresql://postgres:replay_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: make test-replay-db

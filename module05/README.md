@@ -6,7 +6,33 @@ Reproducible, local monitoring of NYC Green Taxi trip data using **Evidently**, 
 
 > These checks use historical taxi files. Fare amount provides context for data quality and stays out of the model inputs. For API latency, traces and job completion, use the separate [runtime dashboard and live check](../docs/operations/runbooks/runtime.md).
 
+## Replay quality
+
+Follow the [replay quality runbook](../docs/operations/runbooks/replay-quality.md) to run `make replay-monitoring`. The [Green scorer](src/replay.py) scores completed trips with the packaged pipeline. The [seasonal collector](src/seasonal.py) computes daily PSI in the monitoring environment. A separate [Grafana dashboard](dashboards/green_replay_v1.json) reads the [versioned PostgreSQL schema](sql/replay_v1.sql). `make live-replay` checks existing measurements without changing them.
+
+### Replay results
+
+The local course model `models:/nyc-green-taxi-rf/2`, fingerprint `a0ccad772c49…`, scored 54,410 March 2024 rides. **96.76%** used a route in the fitted encoder. With simulated delivery 24 hours after drop-off, 1,424 outcomes were still pending at midnight on April 1. By April 3, 53,258 outcomes had valid durations and 1,152 fell outside the [duration contract](../docs/governance/data-contracts.md#delayed-replay-outcomes).
+
+| Segment | March 2023 labeled | March 2023 RMSE (min) | March 2024 labeled | March 2024 RMSE (min) | March 2024 MAE (min) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Overall | 67,183 | 5.0497 | 53,258 | 4.8622 | 3.1582 |
+| Seen route | 64,538 | 4.7586 | 51,644 | 4.6671 | 3.0395 |
+| Unseen route | 2,645 | 9.7549 | 1,614 | 9.1174 | 6.9572 |
+
+The same 57,447 March 2024 pickup records produced different numbers of drift flags as the reference changed. Each cell counts days with PSI ≥ 0.2 out of 31.
+
+| 2023 reference | Pickup zone | Drop-off zone | Distance | Fare |
+| --- | ---: | ---: | ---: | ---: |
+| Full January file | 12 | 10 | 0 | 0 |
+| January, matched day type | 10 | 8 | 0 | 0 |
+| March, matched day type | 9 | 8 | 0 | 0 |
+
+Both locations crossed the full January threshold on all ten weekend days. Overall RMSE exceeded the March 2023 weekend reference on **four** of them. Pooling all weekend rides, overall RMSE fell from 4.6831 to 4.6441 minutes, while unseen-route RMSE rose from 8.0896 to 8.2418. Check the error and sample size for each segment before acting on a drift flag. These are descriptive comparisons of historical trips with a legacy model. A newly packaged model can yield different results.
+
 ## Architecture
+
+The original course workflow below remains available independently of the model package.
 
 ```text
 Jan 2023 Green Taxi parquet ─> prepare_data.py ─> reference.parquet ───┐
@@ -42,7 +68,7 @@ Ten raw-file trips have pickup dates outside March (seven in February 2024, two 
 
 The aggregate report uses Evidently’s default drift methods. The daily collector uses PSI for pickup and drop-off IDs (categorical), trip distance and fare amount (numerical). A PSI of **0.2** flags a feature for investigation. Measuring accuracy requires observed trip durations. The project also tracks negative fares and trips over 100 miles as data-quality indicators.
 
-## Repository layout
+## Course workflow files
 
 ```text
 module05/
@@ -125,7 +151,7 @@ Total persisted: **124 feature/day measurements** across **31 days**.
 | `PULocationID` | 0.1540 | 0.3466 | 2 / 21 | 10 / 10 |
 | `DOLocationID` | 0.1621 | 0.2559 | 0 / 21 | 10 / 10 |
 
-Every weekend day triggered drift for both location features against the mixed-day baseline, consistent with **weekly seasonality**. This does **not** establish causality, nor prove model accuracy declined. A stronger next experiment uses day-type-matched reference distributions, and ultimately comparable seasonal windows, before escalating drift alerts.
+Every weekend day triggered drift for both location features against the mixed-day baseline. The [matched-day analysis](#replay-results) checks how the flags change when each day is compared with weekdays or weekends separately.
 
 ## Tests and verification
 

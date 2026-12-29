@@ -45,6 +45,9 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |
 | `make live-api` | [Packaged service](module04/README.md#testing) on loopback port 8001 or `TAXI_API_URL`. Set `TAXI_EXPECTED_MINUTES` from the selected model's direct prediction. |
 | `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |
+| `make replay-monitoring` | [Green package, three raw files and PostgreSQL](docs/operations/runbooks/replay-quality.md). Scores both March files, joins labels, stores seasonal drift and checks the results. |
+| `make live-replay` | Reconciles the stored replay and drift counts against the same files in a read-only transaction. Set `REPLAY_RUN_ID` when several models share the files. |
+| `make test-replay-db` | Set `REPLAY_TEST_DATABASE_URL` to a disposable PostgreSQL 16 database. Exercises the schema, dashboard queries and retry behavior with synthetic trips and rolls back. |
 | `make live-observability` | [Local telemetry services and API](docs/operations/runbooks/runtime.md#start-the-local-lab) with a release ID. Traces a prediction and an intentional batch failure, then checks the dashboard queries. |
 | `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
 

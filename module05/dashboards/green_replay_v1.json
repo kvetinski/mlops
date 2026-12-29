@@ -1,0 +1,516 @@
+{
+  "uid": "green-replay-v1",
+  "title": "Green Taxi · Replay quality v1",
+  "tags": [
+    "taxi",
+    "replay",
+    "v1"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "utc",
+  "time": {
+    "from": "2024-03-01T00:00:00.000Z",
+    "to": "2024-03-31T23:59:59.999Z"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Model · fingerprint · dataset",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "monitoring-postgres"
+        },
+        "definition": "SELECT model_uri || ' · ' || left(model_sha256, 10) || ' · data ' || left(dataset_id, 8) AS __text, run_id AS __value FROM replay_v1.runs ORDER BY label_cutoff DESC NULLS LAST, run_id",
+        "query": "SELECT model_uri || ' · ' || left(model_sha256, 10) || ' · data ' || left(dataset_id, 8) AS __text, run_id AS __value FROM replay_v1.runs ORDER BY label_cutoff DESC NULLS LAST, run_id",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "options": []
+      },
+      {
+        "name": "baseline",
+        "label": "Feature PSI reference",
+        "type": "custom",
+        "query": "jan-all,jan-matched,mar-matched",
+        "current": {
+          "text": "mar-matched",
+          "value": "mar-matched"
+        },
+        "options": [
+          {
+            "text": "jan-all",
+            "value": "jan-all",
+            "selected": false
+          },
+          {
+            "text": "jan-matched",
+            "value": "jan-matched",
+            "selected": false
+          },
+          {
+            "text": "mar-matched",
+            "value": "mar-matched",
+            "selected": true
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Drift · flagged features by baseline",
+      "description": "Daily count of the four raw features with PSI ≥ 0.2. The matched comparisons pair weekdays with weekdays and weekends with weekends.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0,
+          "max": 4,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", baseline AS metric, count(*) FILTER (WHERE score >= threshold)::float8 AS value\nFROM replay_v1.drift JOIN replay_v1.runs USING (dataset_id)\nWHERE run_id = ${run:sqlstring} AND method = 'psi' AND threshold = 0.2 AND $__timeFilter(day::timestamp)\nGROUP BY day, baseline ORDER BY day, baseline"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Drift · feature PSI",
+      "description": "Feature PSI reference changes this panel only. Fare is a data-quality field. The dashed threshold is a prompt to inspect the population.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 0.2,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", feature AS metric, score AS value\nFROM replay_v1.drift JOIN replay_v1.runs USING (dataset_id)\nWHERE run_id = ${run:sqlstring} AND method = 'psi' AND threshold = 0.2 AND $__timeFilter(day::timestamp) AND baseline = ${baseline:sqlstring}\nORDER BY day, feature"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Coverage · trips on known routes",
+      "description": "Share of all scored trips whose pickup and drop-off pair is in the packaged encoder. Includes predictions awaiting labels.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", known::float8 / predictions AS \"Known route\"\nFROM replay_v1.daily\nWHERE run_id = ${run:sqlstring} AND day >= DATE '2024-03-01' AND day < DATE '2024-04-01' AND $__timeFilter(day::timestamp) AND segment = 'overall'\nORDER BY day"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Outcomes · daily counts",
+      "description": "Labeled trips have a usable duration. Pending labels have yet to arrive. Excluded durations fall outside 1–60 minutes.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", labeled AS \"Labeled\", pending AS \"Pending\", excluded AS \"Excluded\"\nFROM replay_v1.daily\nWHERE run_id = ${run:sqlstring} AND day >= DATE '2024-03-01' AND day < DATE '2024-04-01' AND $__timeFilter(day::timestamp) AND segment = 'overall'\nORDER BY day"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Accuracy · RMSE by route segment",
+      "description": "Root mean square error on valid outcomes in minutes. Incomplete days are omitted per segment.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", segment AS metric, CASE WHEN pending = 0 THEN rmse END AS value\nFROM replay_v1.daily\nWHERE run_id = ${run:sqlstring} AND day >= DATE '2024-03-01' AND day < DATE '2024-04-01' AND $__timeFilter(day::timestamp)\nORDER BY day, segment"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Accuracy · RMSE change from March 2023",
+      "description": "Positive means more error. Each day is compared with all labeled trips in its own segment and day type in March 2023. Incomplete comparisons are blank.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "custom": {
+            "lineWidth": 2,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              },
+              {
+                "value": 0,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", segment AS metric, rmse_change AS value\nFROM replay_v1.comparison\nWHERE run_id = ${run:sqlstring} AND $__timeFilter(day::timestamp)\nORDER BY day, segment"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Accuracy · MAE by route segment",
+      "description": "Mean absolute error on valid outcomes in minutes. Incomplete days are omitted per segment.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", segment AS metric, CASE WHEN pending = 0 THEN mae END AS value\nFROM replay_v1.daily\nWHERE run_id = ${run:sqlstring} AND day >= DATE '2024-03-01' AND day < DATE '2024-04-01' AND $__timeFilter(day::timestamp)\nORDER BY day, segment"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Sample size · labeled trips by route segment",
+      "description": "Use these counts to assess uncertainty. A few large residuals can dominate unseen-route RMSE.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "monitoring-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "monitoring-postgres"
+          },
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS \"time\", segment AS metric, labeled AS value\nFROM replay_v1.daily\nWHERE run_id = ${run:sqlstring} AND day >= DATE '2024-03-01' AND day < DATE '2024-04-01' AND $__timeFilter(day::timestamp)\nORDER BY day, segment"
+        }
+      ]
+    }
+  ]
+}

@@ -53,6 +53,12 @@ Under `yellow-duration-v1`, all four source columns are required even for an emp
 
 [Monitoring](../../module05/src/prepare_data.py) preserves rows that Green replay would exclude. For example, 101 miles triggers a quality flag in monitoring and disqualifies a replay request. The 100-mile limit is a project choice that can exclude genuine trips. `fare_amount` supports drift and quality analysis only.
 
+## Delayed replay outcomes
+
+The [historical replay](../operations/runbooks/replay-quality.md) scores completed March 2023 and March 2024 trips with valid input fields, a pickup in the assigned month and both timestamps. Its model receives only the zone IDs and distance. It computes route coverage against the fitted encoder before filtering durations. The raw drift population includes trips rejected by this contract.
+
+The ride key is UUIDv5 in the URL namespace over `green/<file SHA-256>/<zero-based physical row position>`. The [API key algorithm](../../module04/api.py) then produces a prediction ID. A reordered file has a new identity. Labels use a simulated local delivery time of drop-off plus 24 hours, inclusive at the supplied cutoff. Times are timezone-naive and ignore daylight-saving adjustments. An absent outcome is pending. An arrived duration outside 1–60 minutes is excluded and contributes no error. Pending and excluded rows remain in the coverage denominator.
+
 ## Checks for contract changes
 
 Run `make test` for the [Green fixtures](../../module02/tests/test_contract.py), [API validation](../../module04/tests/test_validation.py), [notebook rules](../../tests/test_project.py) and [Yellow scorer tests](../../module06/homework/tests/test_batch.py). When eligibility changes, version the contract, rerun the [comparison](../experiments/pickup-time-feature-comparison.md) and report the changed population before comparing scores.

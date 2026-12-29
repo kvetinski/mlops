@@ -35,11 +35,11 @@ The API, Prefect training flow and Yellow scoring and verification jobs emit [JS
 | Workflow | Boundary | Consequence |
 | --- | --- | --- |
 | [Pickup comparison](../experiments/pickup-time-feature-comparison.md) | Reads Green Taxi files and fits three models in memory | The result is a report. No endpoint or registry version changes. |
-| [Historical monitoring](../../module05/README.md) | Compares January 2023 with March 2024. Daily collectors write PostgreSQL tables for Grafana. | An outage in the dashboard leaves scoring available. A drift flag cannot establish an increase in model error. |
+| [Historical monitoring](../../module05/README.md) | The original collectors track data quality and drift. [Replay monitoring](../operations/runbooks/replay-quality.md) scores two March files with a local model and joins delayed outcomes in PostgreSQL. | The API has no database dependency. Grafana reports error and drift separately. |
 | [Yellow Taxi batch](../../module06/README.md) | Loads a pinned course model in a separate runtime and scores Parquet from disk or S3 | The job can run without Prefect, the Green Taxi registry or the API. The exploratory [linear regression](../../module01/README.md) is a separate model. |
 
 ## Limits of the local design
 
 - The [registration lock](../../module03/reliability.py) coordinates processes sharing one host and lock directory. Distributed workers could register duplicates.
 - The [integration fixture](../../module06/homework/integration_test.py) exercises loopback LocalStack. The standalone batch CLI can use the AWS SDK's configured endpoint and credentials. Keep the emulator endpoint explicit for local S3 work.
-- Neither scoring path joins predictions to delayed outcomes. A pickup service would need its own request contract, evaluation criteria and monitoring. See [ADR 001](../decisions/001-prediction-time-contract.md).
+- The offline replay simulates label delivery. Live HTTP requests and Yellow Taxi jobs have no outcome feed. A pickup service would need its own request contract, evaluation criteria and monitoring. See [ADR 001](../decisions/001-prediction-time-contract.md).
