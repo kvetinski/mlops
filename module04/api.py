@@ -2,6 +2,7 @@
 
 import math
 import pickle
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -10,19 +11,100 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 import mlflow.sklearn
 import pandas as pd
 import yaml
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from opentelemetry.trace import SpanKind
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    ProcessCollector,
+    generate_latest,
+)
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mlops_zoomcamp.features import MAX_DISTANCE_MILES
 from mlops_zoomcamp.provenance import digest, file_digest
 from mlops_zoomcamp.registry import load_replay
 from mlops_zoomcamp.replay import EXAMPLE, bundle, encoder_digest, feature_code_digest
+from mlops_zoomcamp.telemetry import Telemetry, annotate, stage
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 MAX_BODY_BYTES = 4096
+TRACKED_ROUTES = {
+    "/livez",
+    "/readyz",
+    "/health",
+    "/v1/model",
+    "/predict",
+    "/v1/predict",
+}
+METRICS = CollectorRegistry()
+ProcessCollector(registry=METRICS)
+REQUESTS = Counter(
+    "taxi_http_requests",
+    "Completed HTTP requests",
+    ["route", "status"],
+    registry=METRICS,
+)
+LATENCY = Histogram(
+    "taxi_http_request_duration_seconds",
+    "Time to complete an HTTP response",
+    ["route"],
+    registry=METRICS,
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
+)
+
+
+class RequestTelemetry:
+    """Wrap validation and the body limit as well as the prediction handler."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http" or scope["path"] == "/metrics":
+            return await self.app(scope, receive, send)
+        state = scope["app"].state
+        telemetry = getattr(state, "telemetry", None)
+        if telemetry is None:
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+        route = path if path in TRACKED_ROUTES else "other"
+        headers = Headers(scope=scope)
+        start = time.perf_counter()
+        status = 500
+        with telemetry.operation(
+            f"http {route}",
+            kind=SpanKind.SERVER,
+            correlation=headers.get("x-correlation-id"),
+            traceparent=headers.get("traceparent", ""),
+        ) as fields:
+            scope["taxi_headers"] = {
+                "X-Correlation-ID": fields["correlation_id"],
+                "X-Trace-ID": fields["trace_id"],
+            }
+            metadata = getattr(state, "metadata", None)
+            if metadata:
+                fields.update(model_uri=metadata.uri, model_sha256=metadata.sha256)
+
+            async def respond(message):
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+                    MutableHeaders(scope=message).update(scope["taxi_headers"])
+                await send(message)
+
+            try:
+                await self.app(scope, receive, respond)
+            finally:
+                fields.update(route=route, status=status)
+                REQUESTS.labels(route, str(status)).inc()
+                LATENCY.labels(route).observe(time.perf_counter() - start)
 
 
 class PredictionBodyLimit:
@@ -119,6 +201,7 @@ def load_package():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     model, metadata = load_package()
+    app.state.telemetry = Telemetry("green-replay")
     app.state.metadata = metadata
     app.state.model = model
     try:
@@ -126,6 +209,8 @@ async def lifespan(app: FastAPI):
     finally:
         app.state.model = None
         app.state.metadata = None
+        app.state.telemetry.close()
+        app.state.telemetry = None
 
 
 app = FastAPI(
@@ -134,6 +219,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(PredictionBodyLimit)
+app.add_middleware(RequestTelemetry)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics():
+    return Response(
+        generate_latest(METRICS), headers={"Content-Type": CONTENT_TYPE_LATEST}
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -143,6 +236,16 @@ async def invalid_trip(_request: Request, exc: RequestValidationError):
         {key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()
     ]
     return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.exception_handler(Exception)
+async def unexpected_failure(request: Request, _error: Exception):
+    # Starlette sends unexpected 500s outside the ordinary middleware chain.
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error"},
+        headers=request.scope.get("taxi_headers", {}),
+    )
 
 
 def loaded_model():
@@ -176,9 +279,10 @@ def health():
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(trip: TaxiTrip):
-    output = loaded_model().predict(pd.DataFrame([trip.model_dump()]))
-    if len(output) != 1 or not math.isfinite(float(output[0])):
-        raise HTTPException(503, "Invalid model output")
+    with stage("predict"):
+        output = loaded_model().predict(pd.DataFrame([trip.model_dump()]))
+        if len(output) != 1 or not math.isfinite(float(output[0])):
+            raise HTTPException(503, "Invalid model output")
     return PredictionResponse(duration_minutes=float(output[0]))
 
 
@@ -199,6 +303,7 @@ def predict_v1(
             ),
         )
     )
+    annotate(prediction_id=str(prediction_id))
     return ReplayPrediction(
         prediction_id=prediction_id,
         model=metadata,

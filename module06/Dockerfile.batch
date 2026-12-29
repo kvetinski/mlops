@@ -19,5 +19,7 @@ COPY module06/homework/batch.py ./module06/homework/batch.py
 RUN useradd --create-home --uid 10001 batchuser \
     && install -d -o batchuser /workspace/module06/homework/output
 USER batchuser
+ARG TAXI_RELEASE=local
+ENV TAXI_RELEASE=${TAXI_RELEASE}
 
 ENTRYPOINT ["python", "/workspace/module06/homework/batch.py"]

@@ -166,7 +166,9 @@ docker compose -f module06/homework/compose.localstack.yaml down
 
 ## Container packaging
 
-The build script creates a minimal temporary Docker context containing `batch.py`, the shared scoring and trip modules, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
+The build script creates a minimal temporary Docker context containing `batch.py`, the shared scoring, trip and telemetry modules, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
+
+Scoring and verification emit separate JSON events on stderr. The build records a source revision by default. Set `TAXI_RELEASE` to the deployed manifest digest at launch to [trace a job to its image](../docs/operations/runbooks/runtime.md#diagnose-a-failed-job).
 
 ```bash
 bash module06/scripts/build_image.sh

@@ -26,7 +26,7 @@ flowchart LR
 | [Yellow Taxi batch](module06/README.md#verify-a-batch-output) | Completed trips with timestamps for filtering and zones for scoring | Parquet with ride IDs and predicted minutes, plus a manifest for verifying the partition |
 | [Pickup experiment](docs/experiments/pickup-time-feature-comparison.md) | Pickup zone, local hour and weekday | Offline comparison of feature sets and eligible populations |
 
-[Monitoring](module05/README.md) compares separate historical files. The dashboard has no connection to API traffic or prediction outcomes.
+[Trace a request or failed job](docs/operations/runbooks/runtime.md) from its correlation ID to the running release. The operations dashboard tracks latency, HTTP errors, resource use and job completion. [Historical monitoring](module05/README.md) compares trip populations separately. Neither dashboard measures prediction accuracy.
 
 ## Quick start
 

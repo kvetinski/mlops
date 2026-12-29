@@ -26,6 +26,10 @@ flowchart TD
 
 **Serving is local.** The [packager](../../module04/package_model.py) resolves the champion or an explicit version and validates the download. [FastAPI](../../module04/api.py) loads it once at startup. The image can keep serving during a tracking-server outage. After an alias change, repackage and restart the process or rebuild and replace the container.
 
+## Runtime observability
+
+The API, Prefect training flow and Yellow scoring and verification jobs emit [JSON completion events](../../src/mlops_zoomcamp/telemetry.py). Prometheus scrapes the API directly and collects the last reported result of each short-lived job from Pushgateway. Jaeger receives OpenTelemetry traces over HTTP. Grafana queries both services. The [runtime runbook](../operations/runbooks/runtime.md) explains how to identify the release behind an event and check for missing reports. Trace and job metric exports are optional.
+
 ## Independent workflows
 
 | Workflow | Boundary | Consequence |

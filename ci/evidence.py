@@ -17,6 +17,7 @@ SOURCES = (
     "module06/homework/batch.py",
     "src/mlops_zoomcamp/__init__.py",
     "src/mlops_zoomcamp/trips.py",
+    "src/mlops_zoomcamp/telemetry.py",
     "src/mlops_zoomcamp/yellow_batch.py",
 )
 

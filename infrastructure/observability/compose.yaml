@@ -1,0 +1,53 @@
+# Linux local lab. Every listener uses loopback, including Jaeger's auxiliary ports.
+name: taxi-observability
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.listen-address=127.0.0.1:9090
+      - --storage.tsdb.retention.time=24h
+      - --storage.tsdb.retention.size=256MB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    network_mode: host
+    command: ["--web.listen-address=127.0.0.1:9091"]
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    network_mode: host
+    command:
+      - --memory.max-traces=5000
+      - --collector.otlp.enabled=true
+      - --collector.otlp.http.host-port=127.0.0.1:4318
+      - --collector.otlp.grpc.host-port=127.0.0.1:4317
+      - --collector.grpc-server.host-port=127.0.0.1:14250
+      - --collector.http-server.host-port=127.0.0.1:14268
+      - --admin.http.host-port=127.0.0.1:14269
+      - --http-server.host-port=127.0.0.1:5778
+      - --processor.jaeger-binary.server-host-port=127.0.0.1:6832
+      - --processor.jaeger-compact.server-host-port=127.0.0.1:6831
+      - --processor.zipkin-compact.server-host-port=127.0.0.1:5775
+      - --query.grpc-server.host-port=127.0.0.1:16685
+      - --query.http-server.host-port=127.0.0.1:16686
+  grafana:
+    image: grafana/grafana:12.1.0
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3002"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/runtime.json
+    volumes:
+      - ./sources.yaml:/etc/grafana/provisioning/datasources/taxi.yaml:ro
+      - ./dashboards.yaml:/etc/grafana/provisioning/dashboards/taxi.yaml:ro
+      - ./runtime.json:/etc/grafana/dashboards/runtime.json:ro
+volumes:
+  metrics:

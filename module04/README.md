@@ -18,9 +18,12 @@ A local checkout with only the original trusted `artifacts/model/` and `artifact
 | --- | --- |
 | `GET /livez` | Check that the HTTP process responds. Returns `{"status":"ok"}` without calling the model. |
 | `GET /readyz` | Check that the model has loaded. Returns `{"status":"ready"}` or HTTP 503 if unavailable. Docker uses this probe. |
+| `GET /metrics` | Scrape Prometheus request counts, latency histograms and process metrics. Keep access local. |
 | `GET /v1/model` | Read the loaded version, run and model fingerprint without contacting MLflow. |
 | `POST /v1/predict` | Replay one completed trip. Returns minutes, a prediction ID and the same metadata as `/v1/model`. |
 | `GET /health` and `POST /predict` | Existing clients can keep reading the status and model URI or the duration alone. |
+
+Prediction responses include `X-Correlation-ID` and `X-Trace-ID`, including on validation errors. Supply the same UUID in `X-Correlation-ID` to group retries. See the [runtime runbook](../docs/operations/runbooks/runtime.md#follow-a-replay-request) for trace propagation and the dashboard.
 
 An invalid package stops startup. In that case there is no HTTP listener to answer probes. Readiness checks in-memory state. Use the [smoke test](#testing) to exercise inference.
 
@@ -82,7 +85,9 @@ Open `http://127.0.0.1:8001/docs` for interactive API documentation.
 ### 3. Docker deployment
 
 ```bash
-docker build -f module04/Dockerfile -t taxi-duration-api:local .
+release=$(git rev-parse HEAD)
+if [ -n "$(git status --porcelain)" ]; then release="$release-dirty"; fi
+docker build --build-arg "TAXI_RELEASE=$release" -f module04/Dockerfile -t taxi-duration-api:local .
 
 # Verified development workaround for this Ubuntu/VPN network setup:
 docker run --rm --name taxi-duration-host --network host --no-healthcheck \
@@ -147,6 +152,5 @@ The course base image bundles a different model from the one fetched by `make mo
 ## Next improvements
 
 - Repeat the benchmark with multiple trials and CPU and memory measurements.
-- Add request metrics and tracing.
 
 Keep local models, raw data and new benchmark reports in their ignored directories.

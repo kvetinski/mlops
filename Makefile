@@ -6,10 +6,11 @@ GREEN := .venvs/green/bin
 BATCH := .venvs/batch/bin
 MONITORING := .venvs/monitoring/bin
 GROUPS := green monitoring batch
-SOURCES := ci src tests module01 module02 module03 module04 module05 module06
+SOURCES := ci conftest.py src tests module01 module02 module03 module04 module05 module06
 
 .PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
-        live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch
+        live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
+        observability-up observability-down live-observability
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -65,3 +66,12 @@ ci-api: setup-green
 
 ci-batch: setup-batch model
 	bash ci/test_batch.sh
+
+observability-up:
+	docker compose -f infrastructure/observability/compose.yaml up -d
+
+observability-down:
+	docker compose -f infrastructure/observability/compose.yaml down
+
+live-observability: setup-batch model
+	$(BATCH)/python -m module05.src.check_runtime

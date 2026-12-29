@@ -45,6 +45,8 @@ TAXI_MODEL_VERSION=2 python module04/check_inference.py
 
 5. Match the prediction to the [HTTP check](../../module04/README.md#testing). The API's `model.sha256` combines hashes of the serialized model, ordered encoder columns and replay feature code. Record the image digest separately to identify the runtime. A registry alias can move after a build.
 
+6. Use the [runtime trace](../operations/runbooks/runtime.md#follow-a-replay-request) to connect the response to a particular HTTP attempt. The correlation ID can span retries. Compare the event's `release` with the deployment record and its `model_sha256` with the response.
+
 ## Historical monitoring
 
 [Preparation](../../module05/src/prepare_data.py) reads the full January 2023 Green file and a separate March 2024 file. It preserves suspect rows for analysis. The aggregate Evidently report uses both files in full. Daily collectors restrict the current data to March pickup dates, leaving 57,447 of 57,457 rows.

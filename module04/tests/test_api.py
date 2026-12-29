@@ -57,6 +57,30 @@ def test_health_check():
     assert result["model"].rsplit("/", 1)[-1].isdigit()
 
 
+def test_trace_headers_and_prediction_metrics():
+    trace_id = uuid4().hex
+    correlation = str(uuid4())
+    request = Request(
+        BASE_URL + "/v1/predict",
+        data=json.dumps(VALID_TRIP).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "X-Correlation-ID": correlation,
+            "traceparent": f"00-{trace_id}-0123456789abcdef-01",
+        },
+    )
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
+        assert response.headers["x-trace-id"] == trace_id
+        assert response.headers["x-correlation-id"] == correlation
+        prediction_id = json.load(response)["prediction_id"]
+    with _OPENER.open(BASE_URL + "/metrics", timeout=TIMEOUT_SECONDS) as response:
+        metrics = response.read().decode()
+    assert 'taxi_http_requests_total{route="/v1/predict",status="200"}' in metrics
+    assert "taxi_http_request_duration_seconds_bucket{" in metrics
+    assert "process_cpu_seconds_total" in metrics
+    assert not any(value in metrics for value in (correlation, trace_id, prediction_id))
+
+
 def test_probes_and_versioned_model_identity():
     assert request_json("/livez") == (200, {"status": "ok"})
     assert request_json("/readyz") == (200, {"status": "ready"})

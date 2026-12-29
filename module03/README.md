@@ -4,6 +4,8 @@
 
 Train a Green Taxi replay model for one three-month window, backfill a range of windows or run the flow on a schedule. All three use the same [Prefect flow](pipeline.py), local files and MLflow registry. Logging is the default. `--register` allows registration when validation RMSE is at most 5.5 minutes. Changing the champion requires a [separate release decision](../docs/operations/runbooks/model-rollback.md).
 
+Use the [runtime runbook](../docs/operations/runbooks/runtime.md#diagnose-a-failed-job) to match a training attempt to its Prefect flow ID, partition and MLflow run. The dashboard distinguishes job completion from model acceptance.
+
 ## How a window works
 
 The training month identifies three consecutive source files. The [replay contract](../docs/governance/data-contracts.md#green-taxi-training-data) determines which rows qualify. The forest uses [fixed parameters](../src/mlops_zoomcamp/config.py) with 11 trees, maximum depth 19 and seed 42.

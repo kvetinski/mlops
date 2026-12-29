@@ -4,7 +4,7 @@
 
 Reproducible, local monitoring of NYC Green Taxi trip data using **Evidently**, **PostgreSQL**, **Grafana**, and Docker Compose. Built as part of the DataTalksClub MLOps Zoomcamp 2025 and extended with feature-level drift diagnostics, idempotent database writes, and automated verification.
 
-> These checks use historical taxi files. The dashboard has no API prediction outcomes. Fare amount provides context for data quality and stays out of the model inputs.
+> These checks use historical taxi files. Fare amount provides context for data quality and stays out of the model inputs. For API latency, traces and job completion, use the separate [runtime dashboard and live check](../docs/operations/runbooks/runtime.md).
 
 ## Architecture
 
@@ -58,6 +58,7 @@ module05/
 │   ├── monitor.py
 │   ├── collect_metrics.py
 │   ├── collect_drift.py
+│   ├── check_runtime.py
 │   └── check_monitoring.py
 ├── tests/
 │   ├── test_drift.py

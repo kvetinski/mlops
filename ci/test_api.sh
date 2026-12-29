@@ -25,7 +25,10 @@ cp pyproject.toml uv.lock "$ctx/"
 mkdir -p "$ctx/src/mlops_zoomcamp"
 cp src/mlops_zoomcamp/*.py "$ctx/src/mlops_zoomcamp/"
 cp module04/api.py "$ctx/module04/"
-docker build --network="${DOCKER_BUILD_NETWORK:-default}" -f module04/Dockerfile -t "$name" "$ctx"
+release=$(git rev-parse HEAD)
+if [[ -n $(git status --porcelain) ]]; then release="$release-dirty"; fi
+docker build --network="${DOCKER_BUILD_NETWORK:-default}" --build-arg "TAXI_RELEASE=$release" \
+  -f module04/Dockerfile -t "$name" "$ctx"
 
 # Use loopback on Linux so hosts with a VPN can run the same suite.
 port=${API_TEST_PORT:-18001}
@@ -40,6 +43,10 @@ for _ in {1..90}; do
       jq -e --arg run "$(jq -er .run "$work/expected.json")" \
         '.run_id == $run and .name == "green-ci-fixture" and .contract == "green-v1"'
     "$python" -m pytest -q -m integration module04/tests
+    docker logs "$container" 2>&1 | jq -Rse --arg release "$release" '
+      split("\n") | any(.[] | fromjson?; .event == "http /v1/predict"
+        and .release == $release and .status == 200 and .prediction_id != null
+        and .trace_id != null and .correlation_id != null)'
     exit 0
   fi
   [[ $(docker inspect -f '{{.State.Running}}' "$container") == true ]] || break

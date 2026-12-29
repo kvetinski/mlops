@@ -4,6 +4,8 @@
 
 The release unit is one Linux batch image. Preserve its **manifest digest** in the deployment record. The Docker ID identifies the image configuration. The registry manifest also identifies the layers. A rebuild from the same revision can produce a different manifest.
 
+Pass that manifest digest as `TAXI_RELEASE` at launch. [Job traces and logs](runtime.md#diagnose-a-failed-job) then carry the same identifier as the release record. The image itself contains the source revision, since the manifest digest is available only after the build.
+
 ## Check a candidate locally
 
 Run from the repository root after [setup](../../../CONTRIBUTING.md#first-checkout).

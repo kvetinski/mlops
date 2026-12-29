@@ -38,7 +38,7 @@ def test_months_and_backfill_rollover():
             window(invalid)
 
 
-def test_schedule_uses_planned_time_and_delivery_lag(monkeypatch):
+def test_schedule_uses_planned_time_and_delivery_lag(monkeypatch, capsys):
     serve = Mock()
     monkeypatch.setattr(pipeline.training_pipeline, "serve", serve)
     orchestration.main(
@@ -61,6 +61,11 @@ def test_schedule_uses_planned_time_and_delivery_lag(monkeypatch):
     with pytest.raises(FileNotFoundError):
         pipeline.training_pipeline.fn(**config["parameters"])
     probe.assert_called_once_with("2023-10")
+    event = json.loads(capsys.readouterr().err)
+    assert event["event"] == "green-training" and event["outcome"] == "failed"
+    assert event["prefect_flow_id"] == "test" and event["partition"] == "2023-10"
+    assert event["failed_stage"] == "training_inputs"
+    assert event["error_type"] == "FileNotFoundError"
 
 
 def test_backfill_reports_failed_month_and_finishes_others(monkeypatch):

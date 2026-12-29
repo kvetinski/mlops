@@ -51,6 +51,30 @@ def partition(tmp_path, monkeypatch):
     )
 
 
+def test_scoring_events_link_attempts_without_logging_paths(
+    partition, monkeypatch, capsys
+):
+    correlation = "e90b89bf-3425-4aec-a0ae-4450a66422d8"
+    monkeypatch.setenv("TAXI_CORRELATION_ID", correlation)
+    batch.main(2023, 1)
+    partition.source.unlink()
+    with pytest.raises(FileNotFoundError):
+        batch.main(2023, 1)
+
+    logs = capsys.readouterr().err
+    assert str(partition.source.parent) not in logs
+    success, failure = map(json.loads, logs.splitlines())
+    for event in (success, failure):
+        assert event["correlation_id"] == correlation
+        assert event["event"] == "yellow-score" and event["partition"] == "2023-01"
+        assert event["release"] == "test-release"
+    assert success["trace_id"] != failure["trace_id"]
+    assert success["outcome"] == "succeeded" and success["rows"] == 2
+    assert success["model_sha256"] == sha256(partition.model.read_bytes()).hexdigest()
+    assert failure["outcome"] == "failed" and failure["failed_stage"] == "read_input"
+    assert failure["error_type"] == "FileNotFoundError"
+
+
 def test_repeat_and_verify_across_both_clis(partition):
     p = partition
     score.main(2023, 1)

@@ -21,6 +21,8 @@ COPY module04/api.py /app/module04/api.py
 COPY --chown=app:app module04/artifacts/bundle/ /app/module04/artifacts/bundle/
 
 USER app
+ARG TAXI_RELEASE=local
+ENV TAXI_RELEASE=${TAXI_RELEASE}
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \

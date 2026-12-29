@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Taxi operations
+    type: file
+    options:
+      path: /etc/grafana/dashboards

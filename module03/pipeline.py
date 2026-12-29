@@ -31,6 +31,7 @@ from mlops_zoomcamp.green_data import (
 )
 from mlops_zoomcamp.provenance import digest, file_digest, green_provenance
 from mlops_zoomcamp.registry import log_replay
+from mlops_zoomcamp.telemetry import observe_job, stage
 
 if __package__:
     from . import reliability
@@ -410,30 +411,46 @@ def training_pipeline(
     timeout_seconds: int = 300,
 ) -> dict:
     flow_id = str(flow_run.id)
-    if (
-        min(request_timeout, timeout_seconds) <= 0
-        or lag_months < 0
-        or not 0 <= health_retries <= 50
-    ):
-        raise ValueError(
-            "Expected positive timeouts, nonnegative lag and 0 to 50 retries"
+    with observe_job("green-training") as fields:
+        fields["prefect_flow_id"] = flow_id
+        with stage("training_inputs"):
+            if (
+                min(request_timeout, timeout_seconds) <= 0
+                or lag_months < 0
+                or not 0 <= health_retries <= 50
+            ):
+                raise ValueError(
+                    "Expected positive timeouts, nonnegative lag and 0 to 50 retries"
+                )
+            if train_month is None:
+                train_month = shift_month(
+                    flow_run.scheduled_start_time.strftime("%Y-%m"), -3 - lag_months
+                )
+            fields["partition"] = window(train_month)["train"]
+            inputs = input_manifest(train_month)
+            fingerprint = inputs["pipeline_fingerprint"]
+            fields["fingerprint"] = fingerprint
+            target = OUTPUT_ROOT / train_month / fingerprint
+        with stage("mlflow_health"):
+            delays = [min(2 + 3 * attempt, 30) for attempt in range(health_retries)]
+            check_mlflow_availability.with_options(
+                retries=health_retries, retry_delay_seconds=delays or 0
+            )(request_timeout)
+        with reliability.local_registry_lock(
+            LOCK_DIR, "partition:" + fingerprint, timeout_seconds
+        ) as fd:
+            with stage("prepare_partition"):
+                lineage = prepare_partition(target, inputs, timeout_seconds, fd)
+            with stage("run_partition"):
+                result = run_partition(
+                    lineage, target, flow_id, register, timeout_seconds
+                )
+        fields.update(
+            mlflow_run_id=result["run_id"],
+            accepted=bool(result["accepted"]),
+            reused=bool(result["reused_model"]),
         )
-    if train_month is None:
-        train_month = shift_month(
-            flow_run.scheduled_start_time.strftime("%Y-%m"), -3 - lag_months
-        )
-    inputs = input_manifest(train_month)
-    fingerprint = inputs["pipeline_fingerprint"]
-    target = OUTPUT_ROOT / train_month / fingerprint
-    delays = [min(2 + 3 * attempt, 30) for attempt in range(health_retries)]
-    check_mlflow_availability.with_options(
-        retries=health_retries, retry_delay_seconds=delays or 0
-    )(request_timeout)
-    with reliability.local_registry_lock(
-        LOCK_DIR, "partition:" + fingerprint, timeout_seconds
-    ) as fd:
-        lineage = prepare_partition(target, inputs, timeout_seconds, fd)
-        return run_partition(lineage, target, flow_id, register, timeout_seconds)
+        return result
 
 
 if __name__ == "__main__":

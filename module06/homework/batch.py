@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
+from mlops_zoomcamp.telemetry import observe_job, stage
 from mlops_zoomcamp.yellow_batch import make_predictions as make_predictions
 from mlops_zoomcamp.yellow_batch import predict as predict
 from mlops_zoomcamp.yellow_batch import prepare_data as prepare_data
@@ -95,28 +96,53 @@ def write_bytes(location: str, data: bytes) -> None:
 
 
 def main(year: int, month: int, *, verify: bool = False) -> None:
-    if not 1 <= year <= 9999 or not 1 <= month <= 12:
-        raise ValueError("Expected a year from 1 to 9999 and a month from 1 to 12")
-    output = get_output_path(year, month)
-    if verify:
-        manifest = verify_output(output, read_bytes)
-        if manifest["partition"] != f"{year:04d}-{month:02d}":
-            raise ValueError("Manifest is for a different partition")
-        print("Verified output:", output)
-    else:
-        source = get_input_path(year, month)
-        if output.startswith("s3://"):
-            parse_s3_uri(output)
-        manifest = score_partition(
-            year,
-            month,
-            source,
-            output,
-            Path(os.getenv("MODEL_PATH", str(DEFAULT_MODEL))),
-            read=read_bytes,
-            write=write_bytes,
+    with observe_job("yellow-verify" if verify else "yellow-score") as fields:
+        with stage("partition"):
+            if not 1 <= year <= 9999 or not 1 <= month <= 12:
+                raise ValueError(
+                    "Expected a year from 1 to 9999 and a month from 1 to 12"
+                )
+            fields["partition"] = f"{year:04d}-{month:02d}"
+            output = get_output_path(year, month)
+        if verify:
+            with stage("verify"):
+                manifest = verify_output(output, read_bytes)
+                if manifest["partition"] != fields["partition"]:
+                    raise ValueError("Manifest is for a different partition")
+                print("Verified output:", output)
+        else:
+
+            def read(location):
+                with stage("read_input"):
+                    return read_bytes(location)
+
+            def write(location, data):
+                with stage(
+                    "write_manifest"
+                    if location == output + ".manifest.json"
+                    else "write_output"
+                ):
+                    write_bytes(location, data)
+
+            with stage("score"):
+                source = get_input_path(year, month)
+                if output.startswith("s3://"):
+                    parse_s3_uri(output)
+                manifest = score_partition(
+                    year,
+                    month,
+                    source,
+                    output,
+                    Path(os.getenv("MODEL_PATH", str(DEFAULT_MODEL))),
+                    read=read,
+                    write=write,
+                )
+        fields.update(
+            model_sha256=manifest["model"]["sha256"],
+            rows=manifest["output"]["rows"],
+            output_sha256=manifest["output"]["sha256"],
         )
-    print_summary(manifest)
+        print_summary(manifest)
 
 
 if __name__ == "__main__":

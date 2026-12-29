@@ -45,6 +45,7 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |
 | `make live-api` | [Packaged service](module04/README.md#testing) on loopback port 8001 or `TAXI_API_URL`. Set `TAXI_EXPECTED_MINUTES` from the selected model's direct prediction. |
 | `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |
+| `make live-observability` | [Local telemetry services and API](docs/operations/runbooks/runtime.md#start-the-local-lab) with a release ID. Traces a prediction and an intentional batch failure, then checks the dashboard queries. |
 | `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
 
 ## Test the delivery workflow
