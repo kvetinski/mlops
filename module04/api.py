@@ -4,17 +4,18 @@ from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
+import pandas as pd
 import yaml
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from mlops_zoomcamp.features import MAX_DISTANCE_MILES, green_features
+from mlops_zoomcamp.features import MAX_DISTANCE_MILES
+from mlops_zoomcamp.registry import load_replay
+from mlops_zoomcamp.replay import bundle
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
-MODEL_DIR = ARTIFACTS_DIR / "model"
-VECTORIZER_PATH = ARTIFACTS_DIR / "dv.pkl"
 
 
 class TaxiTrip(BaseModel):
@@ -33,21 +34,19 @@ class PredictionResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    metadata = yaml.safe_load((MODEL_DIR / "registered_model_meta").read_text())
+    directory = ARTIFACTS_DIR / "bundle"
+    if directory.exists():
+        app.state.model, _ = load_replay(directory)
+    else:
+        # Existing local course packages predate versioned bundles.
+        directory = ARTIFACTS_DIR / "model"
+        forest = mlflow.sklearn.load_model(str(directory))
+        with (ARTIFACTS_DIR / "dv.pkl").open("rb") as stream:
+            app.state.model = bundle(pickle.load(stream), forest)
+    metadata = yaml.safe_load((directory / "registered_model_meta").read_text())
     app.state.model_uri = (
         f"models:/{metadata['model_name']}/{metadata['model_version']}"
     )
-    app.state.model = mlflow.sklearn.load_model(str(MODEL_DIR))
-
-    with VECTORIZER_PATH.open("rb") as f:
-        app.state.dv = pickle.load(f)
-
-    expected = app.state.model.n_features_in_
-    actual = len(app.state.dv.get_feature_names_out())
-
-    if expected != actual:
-        raise RuntimeError("Feature dimension mismatch")
-
     yield
 
 
@@ -74,9 +73,5 @@ def health():
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(trip: TaxiTrip):
-    features = green_features(trip.PULocationID, trip.DOLocationID, trip.trip_distance)
-
-    X = app.state.dv.transform([features])
-    prediction = app.state.model.predict(X)[0]
-
+    prediction = app.state.model.predict(pd.DataFrame([trip.model_dump()]))[0]
     return PredictionResponse(duration_minutes=float(prediction))

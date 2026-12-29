@@ -1,120 +1,56 @@
-import json
-import pickle
-from pathlib import Path
+import argparse
+import math
 
 import mlflow
-import mlflow.sklearn
-from mlflow.tracking import MlflowClient
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import root_mean_squared_error
 
-from mlops_zoomcamp.config import HPO_EXPERIMENT, MODEL_NAME, TRACKING_URI
-from mlops_zoomcamp.green_data import CONTRACT_VERSION
+from mlops_zoomcamp.config import MODEL_NAME, TRACKING_URI
+from mlops_zoomcamp.green_data import SPLITS
+from mlops_zoomcamp.registry import log_replay
 
-DATA_DIR = Path(__file__).resolve().parent / "output"
-
-
-RF_PARAMS = [
-    "max_depth",
-    "n_estimators",
-    "min_samples_split",
-    "min_samples_leaf",
-    "random_state",
-]
-
-
-def load_pickle(filename):
-    with open(DATA_DIR / filename, "rb") as f:
-        return pickle.load(f)
+if __package__:
+    from .study import checked_audit, load_pickle, parameters, ranked_trials, study_tags
+else:
+    from study import checked_audit, load_pickle, parameters, ranked_trials, study_tags
 
 
 def main():
-    audit_path = DATA_DIR / "data_audit.json"
-    if (
-        not audit_path.is_file()
-        or json.loads(audit_path.read_text()).get("contract") != CONTRACT_VERSION
-    ):
-        raise ValueError(
-            f"Run module02/preprocess_data.py for {CONTRACT_VERSION} before registration."
-        )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--study-id", required=True)
+    args = parser.parse_args()
     mlflow.set_tracking_uri(TRACKING_URI)
+    audit = checked_audit()
+    best = ranked_trials(mlflow.MlflowClient(), args.study_id, audit)[0]
+    params = parameters(best)
+    model = RandomForestRegressor(**params).fit(*load_pickle("train.pkl"))
+    X, y = load_pickle("val.pkl")
+    val_rmse = float(root_mean_squared_error(y, model.predict(X)))
+    if not math.isclose(val_rmse, best.data.metrics["rmse"], abs_tol=1e-8):
+        raise ValueError("Refit does not reproduce the selected trial")
+    X, y = load_pickle("test.pkl")
+    test_rmse = float(root_mean_squared_error(y, model.predict(X)))
     mlflow.set_experiment("random-forest-best-models")
-
-    client = MlflowClient()
-
-    experiment = client.get_experiment_by_name(HPO_EXPERIMENT)
-
-    if experiment is None:
-        raise RuntimeError("HPO experiment not found")
-
-    runs = client.search_runs(
-        experiment_ids=[experiment.experiment_id],
-        filter_string="metrics.rmse >= 0",
-        order_by=["metrics.rmse ASC"],
-        max_results=1,
-    )
-
-    if not runs:
-        raise RuntimeError("No completed HPO runs found")
-
-    best_run = runs[0]
-    best_run_id = best_run.info.run_id
-
-    params = {key: int(best_run.data.params[key]) for key in RF_PARAMS}
-
-    # Load processed datasets
-    X_train, y_train = load_pickle("train.pkl")
-    X_val, y_val = load_pickle("val.pkl")
-    X_test, y_test = load_pickle("test.pkl")
-
     with mlflow.start_run(run_name="selected-model") as run:
         mlflow.log_params(params)
-
         mlflow.set_tags(
             {
-                "source_hpo_run_id": best_run_id,
-                "data_contract": CONTRACT_VERSION,
-                "training_period": "2023-01",
-                "validation_period": "2023-02",
-                "test_period": "2023-03",
+                **study_tags(audit),
+                "source_hpo_run_id": best.info.run_id,
+                "study_id": args.study_id,
+                "training_period": SPLITS["train"],
+                "validation_period": SPLITS["val"],
+                "test_period": SPLITS["test"],
             }
         )
-
-        # Reproduce the selected model
-        model = RandomForestRegressor(**params)
-        model.fit(X_train, y_train)
-
-        # Evaluate
-        val_rmse = root_mean_squared_error(y_val, model.predict(X_val))
-
-        test_rmse = root_mean_squared_error(y_test, model.predict(X_test))
-
-        mlflow.log_metrics(
-            {
-                "val_rmse": float(val_rmse),
-                "test_rmse": float(test_rmse),
-            }
-        )
-
-        # Store the fitted feature encoder
-        mlflow.log_artifact(str(audit_path), artifact_path="lineage")
-        mlflow.log_artifact(
-            str(DATA_DIR / "dv.pkl"),
-            artifact_path="preprocessing",
-        )
-
-        model_info = mlflow.sklearn.log_model(
-            sk_model=model,
-            name="random-forest",
-            registered_model_name=MODEL_NAME,
-            serialization_format="skops",
-            skops_trusted_types=["sklearn.tree._tree.Tree"],
-        )
-
+        mlflow.log_metrics({"val_rmse": val_rmse, "test_rmse": test_rmse})
+        mlflow.log_dict(audit, "lineage/data_audit.json")
+        uri = log_replay(load_pickle("dv.pkl"), model, audit)
+        version = mlflow.register_model(uri, MODEL_NAME)
         print(f"Validation RMSE: {val_rmse:.4f}")
         print(f"Test RMSE: {test_rmse:.4f}")
-        print(f"Run ID: {run.info.run_id}")
-        print(f"Model URI: {model_info.model_uri}")
+        print("Run ID:", run.info.run_id)
+        print(f"Registered model: models:/{MODEL_NAME}/{version.version}")
 
 
 if __name__ == "__main__":

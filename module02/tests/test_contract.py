@@ -194,6 +194,12 @@ def test_lineage_checks_inputs_and_fingerprints_the_lock(tmp_path, monkeypatch):
     prepare_replay(raw, output)
     before = pipeline.capture_lineage.fn(str(output))
     assert before["schema_version"] == 3
+    encoder = output / "dv.pkl"
+    original = encoder.read_bytes()
+    encoder.write_bytes(b"wrong encoder")
+    with pytest.raises(ValueError, match="dv.pkl changed"):
+        pipeline.capture_lineage.fn(str(output))
+    encoder.write_bytes(original)
     (tmp_path / "uv.lock").write_text("changed lock")
     with pytest.raises(ValueError, match="environment changed"):
         pipeline.capture_lineage.fn(str(output))

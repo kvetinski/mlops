@@ -1,5 +1,4 @@
-import pickle
-from pathlib import Path
+import argparse
 
 import mlflow
 import numpy as np
@@ -10,15 +9,19 @@ from sklearn.metrics import root_mean_squared_error
 
 from mlops_zoomcamp.config import HPO_EXPERIMENT, TRACKING_URI
 
-DATA_DIR = Path(__file__).resolve().parent / "output"
-
-
-def load_pickle(filename):
-    with open(DATA_DIR / filename, "rb") as f:
-        return pickle.load(f)
+if __package__:
+    from .study import checked_audit, load_pickle, study_tags
+else:
+    from study import checked_audit, load_pickle, study_tags
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--trials", type=int, default=15)
+    args = parser.parse_args()
+    if args.trials < 1:
+        parser.error("--trials must be positive")
+    tags = study_tags(checked_audit())
     X_train, y_train = load_pickle("train.pkl")
     X_val, y_val = load_pickle("val.pkl")
 
@@ -27,7 +30,7 @@ def main():
 
     def objective(params):
         # One MLflow run per trial
-        with mlflow.start_run():
+        with mlflow.start_run(nested=True, tags=tags):
             mlflow.log_params(params)
 
             model = RandomForestRegressor(**params)
@@ -54,18 +57,21 @@ def main():
     }
 
     trials = Trials()
-
-    best = fmin(
-        fn=objective,
-        space=search_space,
-        algo=tpe.suggest,
-        max_evals=15,
-        trials=trials,
-        rstate=np.random.default_rng(42),
-    )
-
-    print("Best hyperparameters:", best)
-    print("Best validation RMSE:", trials.best_trial["result"]["loss"])
+    with mlflow.start_run(
+        run_name="green-tuning", tags={"purpose": "tuning", **tags}
+    ) as study:
+        mlflow.log_param("trial_count", args.trials)
+        best = fmin(
+            fn=objective,
+            space=search_space,
+            algo=tpe.suggest,
+            max_evals=args.trials,
+            trials=trials,
+            rstate=np.random.default_rng(42),
+        )
+        print("Best hyperparameters:", best)
+        print("Best validation RMSE:", trials.best_trial["result"]["loss"])
+    print("Study ID:", study.info.run_id)
 
 
 if __name__ == "__main__":

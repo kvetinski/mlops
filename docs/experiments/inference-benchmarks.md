@@ -6,6 +6,8 @@ Increasing concurrency from 1 to 16 on the same host raised throughput by **3.9%
 
 ## Recorded results
 
+These runs predate the [bundled pipeline](../decisions/003-model-packaging.md). Remeasure the current DataFrame-based prediction path before using these numbers for capacity planning.
+
 Each local run on 2026-10-29 used one Uvicorn worker, 10 warmup requests and 200 measured requests. The client repeatedly sent the same trip to `POST /predict` on loopback, from zone 161 to 141 with 3.5 metered miles. The saved reports do not record the model digest or host resource utilization.
 
 | Concurrency | Requests/s | p50 ms | p95 ms | p99 ms | Failures |

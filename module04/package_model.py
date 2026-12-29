@@ -1,54 +1,55 @@
-import pickle
+"""Stage a single validated model version without touching the legacy package."""
+
 import shutil
 import tempfile
 from pathlib import Path
 
 import mlflow
 import mlflow.artifacts
-import mlflow.sklearn
+import yaml
 
-from mlops_zoomcamp.config import MODEL_URI, TRACKING_URI
+from mlops_zoomcamp.config import MODEL_NAME, TRACKING_URI
+from mlops_zoomcamp.registry import load_replay, selected_version, uri
+from mlops_zoomcamp.replay import EXAMPLE
 
-ROOT = Path(__file__).resolve().parent.parent
+ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 
 
-ARTIFACTS_DIR = ROOT / "module04" / "artifacts"
-MODEL_DIR = ARTIFACTS_DIR / "model"
-DV_SOURCE = ROOT / "module02" / "output" / "dv.pkl"
-DV_TARGET = ARTIFACTS_DIR / "dv.pkl"
+def install(version: str, destination: Path):
+    destination.mkdir(parents=True, exist_ok=True)
+    target = destination / "bundle"
+    with tempfile.TemporaryDirectory(dir=destination) as tmp:
+        staging = Path(tmp)
+        downloaded = mlflow.artifacts.download_artifacts(
+            artifact_uri=uri(version), dst_path=tmp
+        )
+        candidate = staging / "candidate"
+        shutil.copytree(downloaded, candidate)
+        model, _ = load_replay(candidate)
+        (candidate / "registered_model_meta").write_text(
+            yaml.safe_dump(
+                {
+                    "model_name": MODEL_NAME,
+                    "model_version": version,
+                }
+            )
+        )
+        previous = staging / "previous"
+        if target.exists():
+            target.rename(previous)
+        try:
+            candidate.rename(target)
+        except OSError:
+            if previous.exists():
+                previous.rename(target)
+            raise
+        print(f"Packaged {uri(version)} in {target}")
+        print(f"Reference prediction: {model.predict(EXAMPLE)[0]:.2f} minutes")
 
 
 def main():
     mlflow.set_tracking_uri(TRACKING_URI)
-    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Download the registered model once.
-    with tempfile.TemporaryDirectory() as tmp:
-        downloaded = mlflow.artifacts.download_artifacts(
-            artifact_uri=MODEL_URI,
-            dst_path=tmp,
-        )
-
-        # Check the candidate before replacing an existing working package.
-        model = mlflow.sklearn.load_model(downloaded)
-        with DV_SOURCE.open("rb") as f:
-            dv = pickle.load(f)
-        actual = len(dv.get_feature_names_out())
-        expected = model.n_features_in_
-        if actual != expected:
-            raise RuntimeError(
-                f"Feature mismatch: {actual} != {expected}. "
-                "Select the model and dv.pkl from the same training run."
-            )
-
-        shutil.copytree(downloaded, MODEL_DIR, dirs_exist_ok=True)
-        shutil.copy2(DV_SOURCE, DV_TARGET)
-
-    print("Model URI:", MODEL_URI)
-    print("Model directory:", MODEL_DIR)
-    print("Vectorizer:", DV_TARGET)
-    print("Feature dimensions:", actual)
-    print("Packaging successful")
+    install(selected_version(mlflow.MlflowClient()), ARTIFACTS_DIR)
 
 
 if __name__ == "__main__":

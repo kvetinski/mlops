@@ -17,7 +17,6 @@ from importlib.metadata import version
 from pathlib import Path
 
 import mlflow
-import mlflow.sklearn
 import requests
 from mlflow import MlflowClient
 from prefect import flow, task
@@ -34,6 +33,7 @@ from mlops_zoomcamp.config import (
 )
 from mlops_zoomcamp.green_data import CONTRACT_VERSION, SPLITS
 from mlops_zoomcamp.provenance import file_digest, green_provenance
+from mlops_zoomcamp.registry import log_replay
 
 if __package__:
     from . import reliability
@@ -155,6 +155,11 @@ def capture_lineage(output_dir: str) -> dict:
         key = f"module02/data/green_tripdata_{month}.parquet"
         if manifest["files"][key]["sha256"] != audit["splits"][split]["sha256"]:
             raise ValueError(f"{split} input changed after preprocessing")
+    for name in EXPECTED_OUTPUTS:
+        if name.endswith(".pkl"):
+            key = (Path(output_dir) / name).relative_to(PROJECT_DIR).as_posix()
+            if manifest["files"][key]["sha256"] != audit["artifacts"][name]:
+                raise ValueError(f"{name} changed after preprocessing")
     manifest["pipeline_fingerprint"] = reliability.fingerprint_from_manifest(manifest)
     return manifest
 
@@ -239,17 +244,10 @@ def record_experiment(
             }
         )
         mlflow.log_dict(lineage, "lineage/manifest.json")
-        mlflow.log_artifact(
-            str(Path(output_dir) / "dv.pkl"), artifact_path="preprocessing"
-        )
-        model_info = mlflow.sklearn.log_model(
-            sk_model=model,
-            name="random-forest",
-            serialization_format="skops",
-            skops_trusted_types=["sklearn.tree._tree.Tree"],
-        )
+        with (Path(output_dir) / "dv.pkl").open("rb") as stream:
+            encoder = pickle.load(stream)
+        model_uri = log_replay(encoder, model, lineage["data_audit"])
         run_id = run.info.run_id
-        model_uri = model_info.model_uri
         result = {
             "run_id": run_id,
             "model_uri": model_uri,

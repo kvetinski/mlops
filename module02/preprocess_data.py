@@ -8,17 +8,14 @@ import click
 import pandas as pd
 from sklearn.feature_extraction import DictVectorizer
 
-from mlops_zoomcamp.features import green_features
 from mlops_zoomcamp.green_data import (
     CONTRACT_VERSION,
-    DISTANCE,
-    DO,
-    PU,
     SPLITS,
     GreenMonth,
     load_month,
 )
 from mlops_zoomcamp.provenance import file_digest, green_provenance
+from mlops_zoomcamp.replay import encoder_digest, replay_records
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,10 +50,7 @@ def check_splits(months: dict[str, GreenMonth]) -> None:
 
 
 def preprocess(df: pd.DataFrame, dv: DictVectorizer, fit_dv: bool = False):
-    columns = [PU, DO, DISTANCE]
-    records = (
-        green_features(*row) for row in df[columns].itertuples(index=False, name=None)
-    )
+    records = replay_records(df)
     X = dv.fit_transform(records) if fit_dv else dv.transform(records)
     return X, dv
 
@@ -81,6 +75,11 @@ def prepare_replay(raw_data_path: Path, dest_path: Path) -> None:
         click.echo(f"{split}: {len(frame):,}/{data.total:,} rows passed")
     with (dest_path / "dv.pkl").open("wb") as stream:
         pickle.dump(dv, stream)
+    audit["encoder_sha256"] = encoder_digest(dv)
+    audit["artifacts"] = {
+        name: file_digest(dest_path / name)
+        for name in ("dv.pkl", "train.pkl", "val.pkl", "test.pkl")
+    }
     write_report(dest_path / "data_audit.json", audit)
 
 

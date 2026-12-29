@@ -16,7 +16,7 @@ The workflow consists of:
 2. Model training — fit a Random Forest regressor.
 3. Experiment tracking — record parameters, metrics, and artifacts using MLflow.
 4. Hyperparameter optimization — run 15 Hyperopt trials.
-5. Model selection — rank candidates by validation RMSE.
+5. Model selection — rank eligible trials inside one study by validation RMSE.
 6. Model registration — save and version the selected model.
 7. Verification — reload the registered model and reproduce predictions.
 
@@ -33,6 +33,8 @@ NYC Green Taxi trip records, 2023.
 Historical replay uses a pickup–dropoff pair and final metered distance. The [pickup-time comparison](../docs/experiments/pickup-time-feature-comparison.md) measures how much error changes with only the pickup zone, weekday and hour.
 
 Target: trip duration in minutes.
+
+See [model selection and segment results](../docs/experiments/model-selection.md) for the current evaluation on the `green-v1` population.
 
 ## Original results before the `green-v1` filters
 
@@ -81,7 +83,7 @@ python module02/preprocess_data.py \
   --dest_path module02/output
 ```
 
-Start MLflow from the repository root in a second terminal. For an isolated experiment use a fresh tracking database. The selection scripts currently rank all trials in the experiment, so older trials may have used different filters.
+Start MLflow from the repository root in a second terminal. Multiple studies can share a tracking database. Use trusted training files and a trusted registry.
 
 ```bash
 source .venvs/green/bin/activate
@@ -93,24 +95,34 @@ mlflow server \
   --port 5000
 ```
 
-In the first terminal, set `MLFLOW_TRACKING_URI` and `TAXI_MODEL_NAME` if you need to override the [defaults](../src/mlops_zoomcamp/config.py) of `http://127.0.0.1:5000` and `nyc-green-taxi-rf`. Run the experiment and inspect the registered version.
+In the first terminal, set `MLFLOW_TRACKING_URI` and `TAXI_MODEL_NAME` if you need to override the [defaults](../src/mlops_zoomcamp/config.py) of `http://127.0.0.1:5000` and `nyc-green-taxi-rf`. Use the same settings in each subsequent shell.
+
+### Tune and register
+
+Run the search, then paste the printed **Study ID** when `read` waits for input. Use `--trials 1` for a quick first version or the default 15 trials for the full study. The optional `python module02/train.py` baseline logs a separate matrix-based experiment.
 
 ```bash
-python module02/train.py
 python module02/hpo.py
-python module02/select_model.py
-python module02/register_model.py
+read -r STUDY_ID
+python module02/select_model.py --study-id "$STUDY_ID"
+python module02/register_model.py --study-id "$STUDY_ID"
 ```
 
-Set `TAXI_MODEL_VERSION` to the version assigned by your registry. The example assumes a first registration in an empty registry. The default version 2 refers to the original experiment. Verification checks the March RMSE against `test_rmse` logged by that Module 2 run. Use its matching test matrix. The Prefect flow only evaluates February.
+Selection lists up to five eligible children of that study. Registration refits the best one, verifies the February score and logs March RMSE. If the audit, generated files, code or runtime changed, rerun preprocessing and tuning together. [Lineage](../docs/architecture/data-flow.md) explains the checks.
+
+### Verify and release
+
+Take the numeric version from the printed model URI. The example uses version 1 from an empty registry. Verification runs the registered pipeline on the original March Parquet and checks the result against the training run's `test_rmse`. The [Prefect flow](../module03/README.md) logs February only.
 
 ```bash
-export TAXI_MODEL_VERSION=1
-python module02/verify_model.py
+TAXI_MODEL_VERSION=1 python module02/verify_model.py
+python -m module02.release status
 ```
 
-## Handoff to serving
+Only when no champion exists, evaluate and set the first version with the following command.
 
-Keep the encoder, matrices and audit from the same preprocessing run. Both the local output files and the MLflow model must come from trusted sources. Use the [pairing check](../docs/architecture/data-flow.md#trace-a-served-model) and [packaging instructions](../module04/README.md#reproduce-locally) before serving.
+```bash
+python -m module02.release bootstrap --candidate 1
+```
 
-The [Prefect flow](../module03/README.md) is a separate training path using fixed hyperparameters. It does not run Hyperopt. The two paths share the [replay contract](../docs/governance/data-contracts.md#green-taxi-training-data).
+For an existing champion follow the [comparison and rollback runbook](../docs/operations/runbooks/model-rollback.md). [Packaging](../module04/README.md#reproduce-locally) and verification use the champion unless `TAXI_MODEL_VERSION` pins a numeric version. Registration alone leaves aliases and the deployed API unchanged.

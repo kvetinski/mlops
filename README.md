@@ -11,7 +11,7 @@ This repository implements two ways to score completed NYC taxi trips and an off
 ```mermaid
 flowchart LR
     G[Green Taxi records] --> T[Training and MLflow]
-    T -->|Manual packaging| A[FastAPI replay]
+    T -->|Package a versioned pipeline| A[FastAPI replay]
     G --> F[Pickup experiment]
     G --> D[Historical drift checks]
     D --> P[PostgreSQL and Grafana]
@@ -44,6 +44,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 | Question | Local evidence | Interpretation |
 | --- | --- | --- |
 | How accurate is a model trained and scored on the broader pickup population? | [9.23 minutes RMSE on 69,384 labeled March 2023 trips](docs/experiments/pickup-time-feature-comparison.md) | The larger population includes rides with unusable metered distance. Trips without valid labels remain unmeasured. |
+| Did tuning help on routes absent from training? | [March replay error rose from 9.69 to 9.70 minutes on 2,828 trips on unseen routes](docs/experiments/model-selection.md) | Overall RMSE improved by 0.011 minutes. The average hides a small regression on those trips. |
 | Did more concurrency improve throughput? | [461 to 479 requests/s as concurrency rose from 1 to 16](docs/experiments/inference-benchmarks.md) | The 95th percentile latency rose from 3.13 to 39.19 ms in brief single-host tests. |
 | Does the Yellow Taxi job reproduce the reference output? | [3,316,216 predictions averaging 14.2039 minutes](module06/README.md#quality-and-regression-testing) | This checks scoring consistency. Assessing accuracy also requires comparing predictions with actual durations. |
 
@@ -51,7 +52,8 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 
 - [Separate forecasts from replay](docs/decisions/001-prediction-time-contract.md). A release decision needs an evaluation population and features that match the intended request.
 - [Isolate model runtimes](docs/decisions/002-environment-isolation.md). The training and batch models use different scikit-learn versions under one dependency lock.
-- [Inspect the training run](docs/architecture/data-flow.md) before packaging. The model and encoder travel separately. Equal feature counts cannot establish that two encoders assign the same columns.
+- [Version the whole replay pipeline](docs/decisions/003-model-packaging.md). Each registered version carries its fitted encoder, estimator, feature logic and input contract.
+- [Promote or roll back a model](docs/operations/runbooks/model-rollback.md). Compare versions on identical trips, update the registry alias, then package and restart the service.
 - [Recover a failed pipeline](docs/operations/runbooks/pipeline-failure.md). Prefect isolates each run and coordinates registration on one host. Model changes require manual packaging and restart. The project has no service-level objectives.
 
 ## Documentation and background

@@ -11,7 +11,7 @@ The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi mo
 | Component                                 | Status                                                 |
 | ----------------------------------------- | ------------------------------------------------------ |
 | Load registered model and encode raw trip | Verified locally                                       |
-| Package model and fitted vectorizer       | Completed; offline inference verified                  |
+| Package model and fitted vectorizer       | Verified without a live tracking server                  |
 | FastAPI `/health` and `/predict`          | Implemented; smoke test passed                         |
 | Docker image (single Uvicorn worker)      | Built and smoke-tested on Ubuntu using host networking |
 | Benchmark runs at concurrency 1, 4, 16    | [Recorded results](../docs/experiments/inference-benchmarks.md)                           |
@@ -20,76 +20,9 @@ The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi mo
 
 ## Architecture
 
-```text
-                 BUILD / PACKAGING (requires MLflow)
+[Training](../module02/README.md) and [Prefect](../module03/README.md) register a single [scikit-learn pipeline](../docs/decisions/003-model-packaging.md). The packager downloads one version to `module04/artifacts/bundle/`. The Docker build copies this directory, and FastAPI loads it once at startup. Each validated request becomes a one-row DataFrame. The pipeline constructs the route, encodes it with metered distance and predicts minutes.
 
-    MLflow Model Registry                 Training artifacts
-    nyc-green-taxi-rf / 2                 module02/output/dv.pkl
-              |                                    |
-              v                                    v
-         module04/artifacts/model/     module04/artifacts/dv.pkl
-                        \                 /
-                         \               /
-                          Docker image
-                               |
-                 RUNTIME (no MLflow server)
-                               |
- Client --> POST /predict --> FastAPI --> feature engineering
-                                      --> DictVectorizer.transform()
-                                      --> RandomForest.predict()
-                                      --> JSON duration_minutes
-
-                   GET /health --> readiness response
-```
-
-At runtime, the model and vectorizer are loaded **once at application startup**, not once per request. The Docker image includes the MLflow Python package for local model deserialization, but does not need network access to the MLflow tracking server.
-
-## Original model and features
-
-| Property                     | Value                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| Problem                      | Regression: trip duration in minutes                                       |
-| Dataset                      | NYC Green Taxi, January–March 2023                                         |
-| Training / validation / test | January / February / March 2023                                            |
-| Estimator                    | `RandomForestRegressor`                                                    |
-| MLflow registry reference    | `models:/nyc-green-taxi-rf/2`                                              |
-| Feature encoder              | `DictVectorizer`                                                           |
-| Input fields                 | `PULocationID`, `DOLocationID`, `trip_distance`                            |
-| Encoded features             | **5,702** (5,701 observed route categories + 1 numerical distance feature) |
-| Validation RMSE              | **5.3354 min** (previous model-selection result)                           |
-| Test RMSE                    | **5.5674 min** (previous Module 2 evaluation)                              |
-
-Feature engineering combines pickup and dropoff IDs into a categorical route identifier:
-
-```python
-features = {
-    "PU_DO": f"{trip['PULocationID']}_{trip['DOLocationID']}",
-    "trip_distance": trip["trip_distance"],
-}
-X = vectorizer.transform([features])
-result = model.predict(X)[0]
-```
-
-The model and vectorizer must come from the same training run. The [current filters](../docs/experiments/pickup-time-feature-comparison.md) produced 5,044 features. Packaging checks the feature count before replacing files. Two encoders of the same size can still map routes to different columns.
-
-## Repository layout
-
-```text
-module04/
-├── api.py                         # FastAPI application
-├── check_inference.py             # One-off prediction via MLflow registry
-├── package_model.py               # Copy registered model + vectorizer locally
-├── Dockerfile                     # Uses the root .dockerignore and uv.lock
-├── homework/                      # Yellow Taxi batch scorer
-├── smoke_test.py                   # HTTP smoke check
-├── benchmark_api.py               # HTTP load generator; JSON reports
-├── plot_benchmarks.py             # Plot latency, throughput, failure rate
-├── tests/
-│   └── test_api.py                # HTTP integration tests
-└── artifacts/                     # Local model assets; ignored by Git
-    ├── model/
-    └── dv.pkl
-```
+A local checkout with only the original trusted `artifacts/model/` and `artifacts/dv.pkl` can still run the API. This legacy pair lacks the bundle's compatibility checks. An invalid bundle fails startup even if the pair exists. New packages and Docker builds require a bundled version.
 
 ## API contract
 
@@ -113,30 +46,30 @@ curl --noproxy '*' -X POST http://127.0.0.1:8001/predict \
   -d '{"PULocationID":161,"DOLocationID":141,"trip_distance":3.5}'
 ```
 
-Approximate response for the tested artifacts:
+Example response for the 15-trial replay candidate
 
 ```json
-{"duration_minutes": 18.61}
+{"duration_minutes": 18.56}
 ```
 
 Use positive signed 64-bit integer location IDs and a finite numeric distance in miles, strictly above zero and at most 100. Booleans, numeric strings, missing fields and values outside these bounds return HTTP 422.
 
 ## Reproduce locally
 
-Run from the repository root. Complete [Module 2](../module02/README.md) first.
+Start at the repository root. Register a version using [Module 2](../module02/README.md#tune-and-register) or [Module 3](../module03/README.md). Use the same tracking URI and model name. Keep MLflow running for packaging.
 
-### 1. Package the model (one-time step)
+### 1. Package one version
 
-Use the shell where you set `TAXI_MODEL_VERSION` in Module 2. Keep MLflow running and use the same run's `module02/output/dv.pkl`. Record the direct model prediction for the HTTP checks.
+For a [configured champion](../docs/operations/runbooks/model-rollback.md), run the following. To pin a version, replace the `unset` line with, for example, `export TAXI_MODEL_VERSION=2`.
 
 ```bash
-make setup-green
 source .venvs/green/bin/activate
+unset TAXI_MODEL_VERSION
 python module04/check_inference.py
 python module04/package_model.py
 ```
 
-Packaging verifies feature dimensions before copying the model and encoder. [Compare the encoder with the source run](../docs/architecture/data-flow.md#trace-a-served-model) to verify the mapping. **Only load the pickle and serialized model from trusted sources.**
+Check the printed version and reference prediction from both commands. They each resolve the alias independently. The packager validates the staged pipeline before replacing the local bundle. No training directory is required. **Only load artifacts from trusted sources.**
 
 ### 2. Start the API without MLflow
 
@@ -189,7 +122,7 @@ The 13 cases cover health metadata, the reference prediction, repeatability, inv
 
 ## HTTP performance benchmark
 
-The [benchmark report](../docs/experiments/inference-benchmarks.md) covers the request mix, latency percentiles, throughput, plots and reproduction commands. The recorded runs used one worker on one host.
+The [benchmark report](../docs/experiments/inference-benchmarks.md) covers the request mix, latency percentiles, throughput, plots and reproduction commands. The recorded runs used one worker on one host and predate the bundled pipeline.
 
 ## Yellow Taxi batch exercise
 
@@ -207,7 +140,6 @@ The CLI writes to `module04/homework/output/`. For the notebook, run `make noteb
 
 ## Next improvements
 
-- Bundle the encoder and estimator in one versioned model and verify their compatibility.
 - Repeat the benchmark with multiple trials and CPU and memory measurements.
 - Add request metrics, tracing and readiness checks.
 

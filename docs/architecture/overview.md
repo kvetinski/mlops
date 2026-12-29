@@ -14,8 +14,7 @@ flowchart TD
     Tune --> Select[Refit selected parameters]
     Select -->|Register| Registry[MLflow registry]
     Flow -->|Opt in and pass gate| Registry
-    Registry -->|Version| Pack[Package model and encoder]
-    Prep -->|Module 2 encoder on disk| Pack
+    Registry -->|Champion or pinned version| Pack[Validate and package pipeline]
     Pack --> Service[FastAPI process]
     Request[Completed trip] --> Service
     Service --> Minutes[Estimated minutes]
@@ -23,9 +22,9 @@ flowchart TD
 
 **Two training paths share preprocessing.** [Module 2](../../module02/README.md) tunes hyperparameters, evaluates the selected model against the March holdout and registers it. [Module 3](../../module03/README.md) runs preprocessing inside a Prefect flow with fixed model parameters. It logs the February metric and requires both `--register` and RMSE at or below 5.5 minutes to register. The threshold demonstrates control flow. It has no business validation.
 
-**Packaging is an explicit handoff.** The [packager](../../module04/package_model.py) downloads a chosen model version and reads a separate encoder from `module02/output/dv.pkl`. The documented serving path uses a Module 2 run. A Prefect run writes its own encoder elsewhere. Check the [pairing procedure](data-flow.md#trace-a-served-model) before changing versions.
+**A version contains the whole [replay pipeline](../decisions/003-model-packaging.md).** Both training paths log the raw input signature, feature transformation, fitted route encoder and forest together. Registration leaves the champion unchanged. The [release command](../operations/runbooks/model-rollback.md) compares the candidate and champion on the same February trips before promotion.
 
-**Serving is local.** [FastAPI](../../module04/api.py) loads both files during startup. The image can keep serving during a tracking-server outage. Registration alone leaves a running process unchanged. To serve a different pair, package it and restart the process, or rebuild and replace the container.
+**Serving is local.** The [packager](../../module04/package_model.py) resolves the champion or an explicit version and validates the download. [FastAPI](../../module04/api.py) loads it once at startup. The image can keep serving during a tracking-server outage. After an alias change, repackage and restart the process or rebuild and replace the container.
 
 ## Independent workflows
 

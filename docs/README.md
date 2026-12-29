@@ -11,9 +11,12 @@
 | Check a field, a cutoff, a missing value or an HTTP response | [Data contracts](governance/data-contracts.md) |
 | Decide which fields are safe to use at pickup | [ADR 001 · Prediction time](decisions/001-prediction-time-contract.md) |
 | Change a dependency without breaking a saved model | [ADR 002 · Runtime isolation](decisions/002-environment-isolation.md) |
+| Understand which artifacts form one deployable model | [ADR 003 · Model packaging](decisions/003-model-packaging.md) |
 | Compare forecast and replay error on the same trips | [Pickup-time feature comparison](experiments/pickup-time-feature-comparison.md) |
+| Check whether tuning improved accuracy on unseen routes | [Model selection and segment results](experiments/model-selection.md) |
 | Interpret the latency and throughput measurements | [HTTP inference benchmarks](experiments/inference-benchmarks.md) |
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
+| Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Investigate a drift flag | [Monitoring results and seasonal effects](../module05/README.md#weekday-and-weekend-analysis) |
 
 An architecture decision record (ADR) explains a choice and when to reconsider it. Experiments preserve measurements and their limits. The module guides below contain the commands for each workload.

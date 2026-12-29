@@ -44,7 +44,7 @@ A **local-first, end-to-end training workflow** built for [DataTalks.Club MLOps 
               create or reuse model version
 ```
 
-A **normal run logs a new experiment and model artifact, but does not register a new version**. `--register` opts into conditional model registration. The 5.5-minute quality threshold is a teaching example, not a production-grade promotion policy.
+Each run logs a [complete replay pipeline](../docs/decisions/003-model-packaging.md) with the same three input fields as the tuned model. Use `--register` to create or reuse a version when February RMSE is at most 5.5 minutes. This local threshold illustrates a quality check. Changing the champion requires a separate [release decision](../docs/operations/runbooks/model-rollback.md).
 
 ## Dataset, model, and reported results
 

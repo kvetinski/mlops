@@ -21,6 +21,8 @@ def green_provenance(root: Path, *, comparison: bool = False) -> dict[str, objec
     files = [
         "src/mlops_zoomcamp/config.py",
         "src/mlops_zoomcamp/features.py",
+        "src/mlops_zoomcamp/replay.py",
+        "src/mlops_zoomcamp/registry.py",
         "src/mlops_zoomcamp/green_data.py",
         "src/mlops_zoomcamp/trips.py",
         "src/mlops_zoomcamp/provenance.py",

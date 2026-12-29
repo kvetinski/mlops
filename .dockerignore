@@ -4,5 +4,4 @@
 !uv.lock
 !src/mlops_zoomcamp/*.py
 !module04/api.py
-!module04/artifacts/model/**
-!module04/artifacts/dv.pkl
+!module04/artifacts/bundle/**

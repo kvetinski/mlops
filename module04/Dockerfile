@@ -15,10 +15,10 @@ ENV PATH="/app/.venv/bin:${PATH}"
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app app
 
-# Model/vectorizer are bundled in the image; no runtime MLflow server required.
+# Copy the packaged pipeline only. A missing bundle fails the image build.
 COPY src/mlops_zoomcamp/ /app/mlops_zoomcamp/
 COPY module04/api.py /app/module04/api.py
-COPY --chown=app:app module04/artifacts/ /app/module04/artifacts/
+COPY --chown=app:app module04/artifacts/bundle/ /app/module04/artifacts/bundle/
 
 USER app
 EXPOSE 8000

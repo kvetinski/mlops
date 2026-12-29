@@ -1,12 +1,12 @@
 import asyncio
-import pickle
-from types import SimpleNamespace
 
 import httpx
 import pytest
 from pydantic import ValidationError
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.feature_extraction import DictVectorizer
 
+from mlops_zoomcamp.replay import bundle
 from module04.api import TaxiTrip, app, predict
 
 
@@ -55,10 +55,10 @@ def test_prediction_uses_fitted_route_and_distance(monkeypatch):
         assert matrix.toarray().tolist() == [[1.0, 3.5]]
         return [18.61]
 
-    monkeypatch.setattr(app.state, "dv", encoder, raising=False)
-    monkeypatch.setattr(
-        app.state, "model", SimpleNamespace(predict=score), raising=False
-    )
+    model = RandomForestRegressor(n_estimators=1).fit([[1, 3.5]], [18.61])
+    monkeypatch.setattr(model, "predict", score)
+    pipeline = bundle(encoder, model)
+    monkeypatch.setattr(app.state, "model", pipeline, raising=False)
     trip = TaxiTrip(PULocationID=161, DOLocationID=141, trip_distance=3.5)
     assert predict(trip).duration_minutes == 18.61
 
@@ -66,31 +66,23 @@ def test_prediction_uses_fitted_route_and_distance(monkeypatch):
 def test_incompatible_package_preserves_existing_files(monkeypatch, tmp_path):
     from module04 import package_model
 
-    encoder = DictVectorizer().fit([{"PU_DO": "161_141", "trip_distance": 1.0}])
     candidate = tmp_path / "candidate"
     candidate.mkdir()
     (candidate / "model.bin").write_bytes(b"new")
-    (tmp_path / "dv.pkl").write_bytes(pickle.dumps(encoder))
     stored = tmp_path / "installed"
-    stored.mkdir()
-    (stored / "model.bin").write_bytes(b"existing")
-    (stored / "dv.pkl").write_bytes(b"existing")
-    monkeypatch.setattr(package_model, "ARTIFACTS_DIR", stored)
-    monkeypatch.setattr(package_model, "MODEL_DIR", stored)
-    monkeypatch.setattr(package_model, "DV_SOURCE", tmp_path / "dv.pkl")
-    monkeypatch.setattr(package_model, "DV_TARGET", stored / "dv.pkl")
-    monkeypatch.setattr(package_model.mlflow, "set_tracking_uri", lambda uri: None)
+    (stored / "bundle").mkdir(parents=True)
+    live = stored / "bundle/model.bin"
+    live.write_bytes(b"existing")
     monkeypatch.setattr(
         package_model.mlflow.artifacts,
         "download_artifacts",
         lambda **kw: str(candidate),
     )
-    monkeypatch.setattr(
-        package_model.mlflow.sklearn,
-        "load_model",
-        lambda path: SimpleNamespace(n_features_in_=3),
-    )
-    with pytest.raises(RuntimeError, match="Feature mismatch"):
-        package_model.main()
-    for file in ("model.bin", "dv.pkl"):
-        assert (stored / file).read_bytes() == b"existing"
+
+    def incompatible(path):
+        raise ValueError("Encoder mapping differs")
+
+    monkeypatch.setattr(package_model, "load_replay", incompatible)
+    with pytest.raises(ValueError, match="Encoder mapping"):
+        package_model.install("2", stored)
+    assert live.read_bytes() == b"existing"
