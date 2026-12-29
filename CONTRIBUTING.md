@@ -47,7 +47,18 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |
 | `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
 
-The [batch workflow](.github/workflows/module06-ci.yml) also builds the container, provisions a LocalStack bucket with Terraform and exercises the image. Publishing requires an explicit manual dispatch. For local container checks follow [Module 6](module06/README.md#container-packaging).
+## Test the delivery workflow
+
+The [delivery workflow](.github/workflows/module06-ci.yml) runs the [shared checks](.github/workflows/checks.yml) and the batch job on pull requests and pushes to `main`. These commands start and remove their own test services. Use Linux, Docker, curl and jq. Batch checks also need Docker Compose, Terraform 1.6–1.x and Skopeo. The first run needs network access for downloads. No registry login or cloud credentials are required.
+
+```bash
+make ci-api
+make ci-batch
+```
+
+`ci-api` uses synthetic trips, a temporary MLflow registry and loopback port 18001. `ci-batch` uses a separate LocalStack instance on port 14566 and a temporary Terraform directory. Set `API_TEST_PORT` or `LOCALSTACK_PORT` to use another free port. Both scripts support `DOCKER_BUILD_NETWORK=host` for the [local build workaround](module04/README.md#reproduce-locally).
+
+The batch command prints the path to an ignored `build/batch.*` directory. It contains the archive, inventory, integration results and provenance. Follow the [release runbook](docs/operations/runbooks/batch-release.md) to review them or reproduce a failed gate.
 
 ## Prepare a change for review
 

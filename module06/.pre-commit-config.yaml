@@ -7,11 +7,11 @@ repos:
         entry: .venvs/batch/bin/ruff check --fix
         language: system
         types: [python]
-        files: ^(module0[1-6]|src|tests)/
+        files: ^(ci|module0[1-6]|src|tests)/
 
       - id: ruff-format
         name: Ruff format
         entry: .venvs/batch/bin/ruff format
         language: system
         types: [python]
-        files: ^(module0[1-6]|src|tests)/
+        files: ^(ci|module0[1-6]|src|tests)/

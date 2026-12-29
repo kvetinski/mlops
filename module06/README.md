@@ -54,7 +54,7 @@ module06/
 .github/workflows/module06-ci.yml    # CI and optional GHCR release
 ```
 
-The GitHub Actions workflow is at the **repository root**, where GitHub detects it; it is not nested in `module06/`.
+The workflow calls [the shared checks](../.github/workflows/checks.yml) and [the batch test script](../ci/test_batch.sh) from the repository root.
 
 ## Prerequisites
 
@@ -185,12 +185,9 @@ The container uses Python 3.12, a non-root user, and the locked runtime dependen
 
 ## CI/CD — GitHub Actions
 
-The [repository workflow](../.github/workflows/checks.yml) checks all six modules. The [batch workflow](../.github/workflows/module06-ci.yml) adds the following checks when batch code or shared dependencies change.
+The [delivery workflow](../.github/workflows/module06-ci.yml) runs the [shared offline and API checks](../.github/workflows/checks.yml) alongside the batch job. The batch job tests a single image by its Docker ID, scans its exported archive with Syft and compares the installed Python environment with `uv.lock`. A change to the image, inventory or integration results blocks promotion.
 
-1. Install the batch group, run Ruff and unit tests, and verify the course model.
-2. Build the image, start LocalStack, and provision the test bucket with Terraform.
-3. Run the container against S3 and verify both manifests and compare predictions with the pinned model.
-4. On a manual workflow dispatch with `publish_image=true`, transfer the tested image to the publish job and push it to GHCR. Ordinary pushes and pull requests do not publish.
+Use `make ci-batch` for an isolated test with automatic cleanup. The [release runbook](../docs/operations/runbooks/batch-release.md) explains the evidence files, independent approval and promotion by digest. The [local prerequisites](../CONTRIBUTING.md#test-the-delivery-workflow) include Skopeo.
 
 ## One-command local verification
 

@@ -6,10 +6,10 @@ GREEN := .venvs/green/bin
 BATCH := .venvs/batch/bin
 MONITORING := .venvs/monitoring/bin
 GROUPS := green monitoring batch
-SOURCES := src tests module01 module02 module03 module04 module05 module06
+SOURCES := ci src tests module01 module02 module03 module04 module05 module06
 
 .PHONY: setup $(addprefix setup-,$(GROUPS)) check deps lint typecheck test model compare-features \
-        live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch
+        live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -59,3 +59,9 @@ live-monitoring: setup-monitoring
 
 live-batch: setup-batch model
 	$(MAKE) -f module06/Makefile integration
+
+ci-api: setup-green
+	bash ci/test_api.sh
+
+ci-batch: setup-batch model
+	bash ci/test_batch.sh

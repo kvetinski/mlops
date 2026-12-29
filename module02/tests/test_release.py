@@ -11,9 +11,10 @@ from mlflow import MlflowClient
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.feature_extraction import DictVectorizer
 
+from ci.green_fixture import write_months
 from mlops_zoomcamp import registry
 from mlops_zoomcamp.config import HPO_EXPERIMENT, MODEL_NAME
-from mlops_zoomcamp.green_data import CONTRACT_VERSION, SPLITS
+from mlops_zoomcamp.green_data import CONTRACT_VERSION
 from mlops_zoomcamp.registry import load_replay, log_replay, uri
 from mlops_zoomcamp.replay import (
     EXAMPLE,
@@ -77,17 +78,7 @@ def test_scoped_selection_excludes_other_studies_failed_and_stale_trials(client)
 
 
 def test_bundle_roundtrip_and_offline_service(client, tmp_path, monkeypatch):
-    for month in SPLITS.values():
-        start = pd.Timestamp(month + "-01")
-        pd.DataFrame(
-            {
-                "lpep_pickup_datetime": [start, start],
-                "lpep_dropoff_datetime": start + pd.to_timedelta([10, 15], unit="m"),
-                "PULocationID": [161, 162 if month == SPLITS["train"] else 1],
-                "DOLocationID": [141, 142],
-                "trip_distance": [3.5, 1.2],
-            }
-        ).to_parquet(tmp_path / f"green_tripdata_{month}.parquet")
+    write_months(tmp_path)
     output = tmp_path / "output"
     prepare_replay(tmp_path, output)
     audit = checked_audit(output)

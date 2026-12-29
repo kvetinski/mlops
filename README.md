@@ -54,6 +54,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 - [Isolate model runtimes](docs/decisions/002-environment-isolation.md). The training and batch models use different scikit-learn versions under one dependency lock.
 - [Version the whole replay pipeline](docs/decisions/003-model-packaging.md). Each registered version carries its fitted encoder, estimator, feature logic and input contract.
 - [Promote or roll back a model](docs/operations/runbooks/model-rollback.md). Compare versions on identical trips, update the registry alias, then package and restart the service.
+- [Release a batch image](docs/operations/runbooks/batch-release.md). Run the API and LocalStack checks locally. Follow the tested image from its dependency inventory through approval and registry promotion.
 - [Recover a failed pipeline](docs/operations/runbooks/pipeline-failure.md). Prefect [backfills monthly windows](module03/README.md#backfill-a-range) and reuses verified outputs, logged models and versions on one host. Model changes require manual packaging and restart. The project has no service-level objectives.
 
 ## Documentation and background

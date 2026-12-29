@@ -65,10 +65,13 @@ def main() -> None:
         region_name="us-east-1",
         config=Config(s3={"addressing_style": "path"}),
     )
+    evidence = os.getenv("BATCH_EVIDENCE")
+    if evidence and not os.getenv("BATCH_IMAGE"):
+        raise RuntimeError("Release evidence requires a tested image")
     try:
         s3.head_bucket(Bucket=BUCKET)
     except ClientError as exc:
-        if exc.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
+        if not evidence and exc.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
             s3.create_bucket(Bucket=BUCKET)
         else:
             raise
@@ -154,6 +157,21 @@ def main() -> None:
     assert empty_report["output"]["sha256"] == sha256(empty_output).hexdigest()
     assert pd.read_parquet(io.BytesIO(empty_output)).dtypes.equals(output.dtypes)
     run(2, "--verify")
+    if evidence:
+        Path(evidence).write_text(
+            json.dumps(
+                {
+                    "image_id": image,
+                    "fixture": manifest,
+                    "prediction_sum": float(expected.sum()),
+                    "empty": empty_report,
+                },
+                indent=2,
+                sort_keys=True,
+                allow_nan=False,
+            )
+            + "\n"
+        )
     print("S3 INTEGRATION TEST PASSED")
 
 
