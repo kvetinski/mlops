@@ -56,6 +56,8 @@ module06/
 
 The workflow calls [the shared checks](../.github/workflows/checks.yml) and [the batch test script](../ci/test_batch.sh) from the repository root.
 
+The [Yellow workload](../workloads/yellow.json) runs the same scorer in the optional [Kubernetes lab](../docs/operations/runbooks/yellow-batch.md). Use `make yellow-migration` to test reader compatibility locally or `make yellow-check` after `make green-up` to test the deployed image. The lab passes `--data-dir /data` to select `/data/in/YYYY-MM.parquet` and `/data/out/YYYY-MM.parquet`. This option takes precedence over the input and output pattern variables.
+
 ## Prerequisites
 
 Use Linux, GNU Make and Python 3.12 with `venv`. Docker with Compose is needed for the S3 emulator and image. Install Terraform CLI 1.6 or newer for the infrastructure exercise. Run commands from the repository root.

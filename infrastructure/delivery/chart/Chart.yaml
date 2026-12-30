@@ -2,4 +2,4 @@ apiVersion: v2
 name: taxi-workload
 description: Render one validated online or batch workload
 type: application
-version: 0.2.0
+version: 0.3.0

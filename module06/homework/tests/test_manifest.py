@@ -202,3 +202,92 @@ def test_empty_input_still_requires_columns(partition):
     with pytest.raises(ValueError, match="DOLocationID"):
         batch.main(2023, 1)
     assert not partition.output.exists() and not partition.report.exists()
+
+
+def bind_release(partition, monkeypatch, **changes):
+    identity = {
+        "name": "yellow-course",
+        "version": "1",
+        "contract": "yellow-duration-v1",
+        "sha256": sha256(partition.model.read_bytes()).hexdigest(),
+        **changes,
+    }
+    monkeypatch.setenv("TAXI_EXPECTED_MODEL", json.dumps(identity))
+    monkeypatch.setenv("TAXI_RELEASE", "sha256:" + "e" * 64)
+
+
+def test_mounted_data_and_manifest_migration(partition, tmp_path, monkeypatch):
+    data = tmp_path / "volume"
+    (data / "in").mkdir(parents=True)
+    (data / "in/2023-01.parquet").write_bytes(partition.source.read_bytes())
+    output = data / "out/2023-01.parquet"
+    manifest = output.with_suffix(".parquet.manifest.json")
+    batch.main(2023, 1, data_dir=data)
+    original = output.read_bytes()
+    old = json.loads(manifest.read_text())
+    assert "producer" not in old
+    assert not partition.output.exists()
+    bind_release(partition, monkeypatch, sha256="0" * 64)
+    with pytest.raises(ValueError, match="expected release"):
+        batch.main(2023, 1, data_dir=data, verify=True)
+    bind_release(partition, monkeypatch)
+    batch.main(2023, 1, data_dir=data, verify=True)
+    batch.main(2023, 1, data_dir=data)
+    new = json.loads(manifest.read_text())
+    assert new.pop("producer") == {
+        "image_digest": "sha256:" + "e" * 64,
+        "model_name": "yellow-course",
+        "model_version": "1",
+    }
+    assert old == new and output.read_bytes() == original
+    partition.model.unlink()
+    batch.main(2023, 1, data_dir=data, verify=True)
+    monkeypatch.setenv("TAXI_RELEASE", "sha256:" + "b" * 64)
+    with pytest.raises(ValueError, match="another Yellow release"):
+        batch.main(2023, 1, data_dir=data, verify=True)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"name": "green-ci-fixture"},
+        {"version": "2"},
+        {"contract": "yellow-duration-v2"},
+        {"sha256": "f" * 64},
+        {"extra": "unchecked"},
+    ],
+)
+def test_wrong_model_fails_before_pickle_and_publication(
+    partition, monkeypatch, changes
+):
+    batch.main(2023, 1)
+    original = partition.report.read_bytes(), partition.output.read_bytes()
+    bind_release(partition, monkeypatch, **changes)
+    monkeypatch.setattr(
+        pickle, "loads", lambda _: pytest.fail("Unexpected pickle load")
+    )
+    with pytest.raises(ValueError, match="expected release"):
+        batch.main(2023, 1)
+    assert original == (partition.report.read_bytes(), partition.output.read_bytes())
+
+
+@pytest.mark.parametrize("release", ["latest", "sha256:abc", ""])
+def test_expected_model_requires_a_pinned_release_even_if_empty(
+    partition, monkeypatch, release
+):
+    partition.rows.iloc[:0].to_parquet(partition.source)
+    bind_release(partition, monkeypatch)
+    monkeypatch.setenv("TAXI_RELEASE", release)
+    with pytest.raises(ValueError, match="pinned Yellow release"):
+        batch.main(2023, 1)
+    assert not partition.report.exists() and not partition.output.exists()
+
+
+@pytest.mark.parametrize("producer", [None, {}, "unknown", {"image_digest": "latest"}])
+def test_extended_manifest_rejects_incomplete_producer(partition, producer):
+    batch.main(2023, 1)
+    report = json.loads(partition.report.read_text())
+    report["producer"] = producer
+    partition.report.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="producer|Incomplete batch manifest"):
+        batch.main(2023, 1, verify=True)

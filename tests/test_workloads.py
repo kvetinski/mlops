@@ -16,17 +16,25 @@ from ci import workload
 ROOT = workload.ROOT
 GREEN = ROOT / "workloads/green.json"
 BATCH = ROOT / "workloads/templates/batch.json"
+YELLOW = ROOT / "workloads/yellow.json"
 HELM = pytest.mark.skipif(shutil.which("helm") is None, reason="requires Helm")
 
 
-def submitted():
-    path = Path(os.environ.get("WORKLOAD_PATH", ROOT / "workloads"))
+def submitted_paths():
+    path = Path(os.environ.get("WORKLOAD_PATH", ROOT / "workloads")).resolve()
     if path.is_dir():
-        return workload.check_catalog(path)
-    return [workload.load(path)]
+        workload.check_catalog(path)
+        return sorted(path.rglob("*.json"))
+    return [path]
 
 
-@pytest.mark.parametrize("spec", submitted(), ids=lambda spec: spec.name)
+SUBMITTED = submitted_paths()
+EXAMPLES = sorted({GREEN, BATCH, YELLOW, *SUBMITTED})
+
+
+@pytest.mark.parametrize(
+    "spec", [workload.load(path) for path in SUBMITTED], ids=lambda spec: spec.name
+)
 @HELM
 def test_rendered_workload(spec):
     manifests = list(yaml.safe_load_all(workload.render(spec)))
@@ -44,6 +52,16 @@ def test_rendered_workload(spec):
         template = task["template"]
         assert template["spec"]["restartPolicy"] == "Never"
         assert template["spec"]["containers"][0]["args"] == spec.args
+        pod = template["spec"]
+        if spec.dataClaim:
+            assert pod["volumes"] == [
+                {"name": "data", "persistentVolumeClaim": {"claimName": spec.dataClaim}}
+            ]
+            assert pod["containers"][0]["volumeMounts"] == [
+                {"name": "data", "mountPath": "/data"}
+            ]
+        else:
+            assert "volumes" not in pod and "volumeMounts" not in pod["containers"][0]
     else:
         rollout, hpa, analysis = (
             next(obj for obj in manifests if obj["kind"] == kind)
@@ -96,11 +114,14 @@ def test_rendered_workload(spec):
     assert meta["annotations"]["taxi.local/model-sha256"] == spec.model.sha256
     assert template["spec"]["automountServiceAccountToken"] is False
     assert template["spec"]["serviceAccountName"] == "taxi-runtime"
-    assert template["spec"]["securityContext"] == {
+    security = {
         "runAsNonRoot": True,
         "runAsUser": 10001,
         "seccompProfile": {"type": "RuntimeDefault"},
     }
+    if isinstance(spec, workload.Batch) and spec.dataClaim:
+        security["fsGroup"] = 10001
+    assert template["spec"]["securityContext"] == security
     (container,) = template["spec"]["containers"]
     assert container["securityContext"] == {
         "allowPrivilegeEscalation": False,
@@ -127,7 +148,7 @@ def test_rendered_workload(spec):
         }
 
 
-@pytest.mark.parametrize("path", [GREEN, BATCH])
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
 @pytest.mark.parametrize(
     "field,value",
     [
@@ -149,8 +170,8 @@ def test_rendered_workload(spec):
         ("model.contract", "unversioned"),
         ("resources.requests.memoryMiB", 0),
         ("resources.limits.cpuMillis", True),
-        ("resources.requests.cpuMillis", 100000),
-        ("resources.limits.memoryMiB", 1),
+        ("resources.requests.cpuMillis", 2**31),
+        ("resources.limits.memoryMiB", 0),
         ("telemetry.logs", "text"),
         ("telemetry.traces", None),
         ("telemetry.metrics", "disabled"),
@@ -169,16 +190,27 @@ def test_common_contract_rejects_invalid_specification(path, field, value):
     reject(path, field, value)
 
 
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
+@pytest.mark.parametrize("field", ["cpuMillis", "memoryMiB"])
+def test_requests_must_fit_limits(path, field):
+    data = json.loads(path.read_text())
+    data["resources"]["requests"][field] = 2
+    data["resources"]["limits"][field] = 1
+    with pytest.raises(ValidationError, match="requests must fit"):
+        workload.V1.validate_python(data)
+
+
 @pytest.mark.parametrize(
     "field,value",
     [
         ("schedule", {}),
+        ("dataClaim", "other"),
         ("rollout.strategy", "replace"),
         ("rollout.weightPercent", 100),
         ("rollout.weightPercent", 10),
         ("rollout.minReplicas", 1),
         ("rollout.maxReplicas", 1),
-        ("rollout.minReplicas", 5),
+        ("rollout.minReplicas", 2**31),
         ("rollout.targetCPU", 101),
         ("rollout.minRequests", 0),
         ("rollout.minGoodPercent", 98),
@@ -190,9 +222,17 @@ def test_online_policy(field, value):
 
 
 @pytest.mark.parametrize(
+    "path",
+    [path for path in EXAMPLES if workload.load(path).kind == "batch"],
+    ids=lambda path: path.stem,
+)
+@pytest.mark.parametrize(
     "field,value",
     [
         ("rollout", {}),
+        ("dataClaim", "../other"),
+        ("dataClaim", ""),
+        ("dataClaim", {"hostPath": "/tmp"}),
         ("schedule.cron", "0 0 31 2 *"),
         ("schedule.cron", "* * * * * *"),
         ("schedule.cron", "0 24 * * *"),
@@ -206,8 +246,8 @@ def test_online_policy(field, value):
         ("telemetry.metrics", "prometheus"),
     ],
 )
-def test_batch_policy(field, value):
-    reject(BATCH, field, value)
+def test_batch_policy(path, field, value):
+    reject(path, field, value)
 
 
 def reject(path, field, value):
@@ -282,6 +322,33 @@ def test_fixture_binding_preserves_reviewed_policy(tmp_path):
     )
     with pytest.raises(ValueError, match="differs"):
         workload.bind_green(fixture, green.digest, "promotion")
+
+
+@HELM
+def test_volume_support_is_optional_and_independent_of_job_name():
+    data = json.loads(BATCH.read_text())
+    data.update(name="monthly-example", dataClaim="monthly-data")
+    test_rendered_workload(workload.V1.validate_python(data))
+
+
+def test_yellow_release_matches_the_course_artifact_and_keeps_schedule_suspended():
+    spec = workload.load(YELLOW)
+    assert isinstance(spec, workload.Batch)
+    assert spec.schedule.suspend and spec.schedule.backoffLimit == 0
+    assert spec.dataClaim == "yellow-lab-data"
+    assert spec.args == ["2023", "1", "--data-dir", "/data"]
+    assert spec.model.model_dump() == {
+        "name": "yellow-course",
+        "version": "1",
+        "contract": "yellow-duration-v1",
+        "sha256": (ROOT / "module06/homework/model.sha256").read_text().split()[0],
+    }
+    assert spec.model != workload.load(GREEN).model
+
+
+def test_batch_exercise_shell_syntax():
+    for script in (ROOT / "module06/scripts").glob("*.sh"):
+        subprocess.run(["bash", "-n", script], check=True)
 
 
 @HELM

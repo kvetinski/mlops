@@ -13,6 +13,8 @@ The host operator controls Docker, the checkout, signing material and the privat
 3. Kubernetes [validating admission](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) enforces the [grant list](../../infrastructure/platform/policy/images.yaml) on Pod creates and updates in namespaces labeled `taxi.local/role=workload`. The check includes init and ephemeral containers. Missing parameters and policy evaluation errors deny admission. Kubernetes checks the namespace and image digest. Signature verification stays on the host.
 4. The Green API checks the model inside the image against the release metadata at startup. The [canary](../operations/runbooks/green-rollout.md) checks service behavior. The [model evaluation](../operations/runbooks/model-rollback.md) checks historical accuracy separately.
 
+The [Yellow lab](../operations/runbooks/yellow-batch.md) uses the same signer and namespace grants. Its operator applies the CronJob directly and saves the applied template locally. The scorer checks the exact model bytes before deserializing the trusted course pickle. The transfer Pod and scorer both have write access to the entire disposable claim. Keep unrelated data off this volume. The checks compare results to an independent host-side reference. The output manifest alone cannot prove who wrote the files.
+
 ## Failure cases and remaining exposure
 
 | Threat | Control and evidence | Remaining exposure |

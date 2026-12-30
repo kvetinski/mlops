@@ -1,0 +1,31 @@
+{
+  "apiVersion": "taxi.local/v1",
+  "kind": "batch",
+  "name": "yellow",
+  "owner": "taxi-analytics",
+  "runbook": "docs/operations/runbooks/yellow-batch.md",
+  "repository": "localhost:5001/taxi/yellow",
+  "digest": "sha256:b89c64c14c1202f42b434f9c04a985346311ac57e3346b92778ac64e984af976",
+  "release": "january-replay",
+  "model": {
+    "name": "yellow-course",
+    "version": "1",
+    "sha256": "502d2d8f2b0d8f99243f9def98f10d9eeb9a10f1b3dc8f22a02b0c94f249d39a",
+    "contract": "yellow-duration-v1"
+  },
+  "resources": {
+    "requests": {"cpuMillis": 250, "memoryMiB": 256},
+    "limits": {"cpuMillis": 1000, "memoryMiB": 768}
+  },
+  "telemetry": {"logs": "json", "metrics": "completion-event", "traces": "trace_id"},
+  "dataClaim": "yellow-lab-data",
+  "args": ["2023", "1", "--data-dir", "/data"],
+  "schedule": {
+    "cron": "0 6 1 * *",
+    "timeZone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "suspend": true,
+    "activeDeadlineSeconds": 120,
+    "backoffLimit": 0
+  }
+}

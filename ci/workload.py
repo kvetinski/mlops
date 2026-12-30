@@ -164,6 +164,7 @@ class Online(Release):
 
 class Batch(Release):
     kind: Literal["batch"]
+    dataClaim: Slug | None = None
     telemetry: BatchTelemetry
     args: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(
         max_length=64

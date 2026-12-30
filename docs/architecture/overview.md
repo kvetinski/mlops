@@ -59,7 +59,7 @@ flowchart LR
 
 MLflow proxies artifact transfers so a client using the tracking URI can upload and retrieve artifacts without MinIO credentials. The verification Job also checks database rows and object bytes independently. The two stateful services have separate persistent volumes and use single replicas with replacement updates. Deleting the node destroys both volumes. Dashboard configuration comes from Git and metrics history is temporary.
 
-The optional [Green rollout](../operations/runbooks/green-rollout.md) runs in `taxi-green`. The reserved `taxi-yellow` namespace gets the same [workload controls](../../infrastructure/platform/policy/workload.yaml). Each has a read-only observer, a runtime account without a mounted token, a quota and default-deny networking with exceptions for DNS, probes and monitoring. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. The [threat model](../governance/threat-model.md) explains the trust placed in the developer, node and controllers.
+The optional [Green rollout](../operations/runbooks/green-rollout.md) runs in `taxi-green` and the [Yellow batch workload](../operations/runbooks/yellow-batch.md) in `taxi-yellow`. Both use the same [workload controls](../../infrastructure/platform/policy/workload.yaml). Each has a read-only observer, a runtime account without a mounted token, a quota and default-deny networking with exceptions for DNS, probes and monitoring. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. The [threat model](../governance/threat-model.md) explains the trust placed in the developer, node and controllers.
 
 ### Workload contract
 
@@ -72,6 +72,10 @@ The host signs a statement about each local build. Publication requires a valid 
 The [publisher](../../infrastructure/delivery/publish.sh) commits the Helm chart and release values to a temporary Git service in the cluster. Argo CD renders that chart and reconciles the declared resources. The autoscaler owns the replica count. Argo Rollouts owns the stable and canary selectors and decides whether to promote the candidate. The [Application](../../infrastructure/delivery/application.yaml) excludes just those fields from reconciliation.
 
 Prometheus tags measurements with the pod template hash. The [analysis](../../infrastructure/delivery/chart/templates/analysis.yaml) evaluates prediction errors and latency for the new revision alone. After a failed analysis, Rollouts can restore traffic while Git still requests the failed image. The drill verifies live recovery first, then commits the stable values back to the local release repository. The model registry and its aliases remain unchanged.
+
+### Yellow batch execution
+
+The [Module 6 drill](../../module06/scripts/check_cluster.sh) signs the local Yellow build, verifies the namespace grant and applies a suspended CronJob directly. It launches sequential Jobs from the live template. They share a namespace-local claim for inputs, outputs and manifests. The claim survives Job replacement and disappears with the node. Only the drill queries Green to check coexistence. Yellow scoring itself has no dependency on the Green service.
 
 ## Independent workflows
 

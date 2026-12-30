@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Files staged under the lab's private umask must be readable by the image user.
+umask 022
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"

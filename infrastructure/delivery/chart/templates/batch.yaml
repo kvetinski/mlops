@@ -18,7 +18,16 @@ spec:
         spec:
           restartPolicy: Never
           {{- include "taxi.pod" .Values | nindent 10 }}
+          {{- with .Values.dataClaim }}
+          volumes:
+            - name: data
+              persistentVolumeClaim: {claimName: {{ . | quote }}}
+          {{- end }}
           containers:
             - {{- include "taxi.container" .Values | nindent 14 }}
               args: {{ .Values.args | toJson }}
+              {{- with .Values.dataClaim }}
+              volumeMounts:
+                - {name: data, mountPath: /data}
+              {{- end }}
 {{- end }}

@@ -18,6 +18,9 @@ securityContext:
   runAsNonRoot: true
   runAsUser: 10001
   seccompProfile: {type: RuntimeDefault}
+  {{- if .dataClaim }}
+  fsGroup: 10001
+  {{- end }}
 {{- end -}}
 
 {{- define "taxi.container" -}}

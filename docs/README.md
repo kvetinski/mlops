@@ -22,6 +22,7 @@
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
 | Bootstrap, size or tear down the local Kubernetes platform | [Platform runbook](operations/runbooks/local-platform.md) · [Cluster boundaries](architecture/overview.md#local-kubernetes-platform) |
 | Add an API or scheduled job and check its release policy | [Workload onboarding](operations/workload-onboarding.md) · [Conformance tests](../tests/test_workloads.py) |
+| Run a Yellow Taxi Job or check reader compatibility | [Yellow batch runbook](operations/runbooks/yellow-batch.md) · [Migration drill](operations/runbooks/yellow-batch.md#check-a-contract-migration) |
 | Promote an API revision or verify recovery after a failed canary | [Green rollout runbook](operations/runbooks/green-rollout.md) |
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |

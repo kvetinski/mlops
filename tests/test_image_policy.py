@@ -27,7 +27,14 @@ def decisions(policy):
     return [json.loads(line) for line in policy.log.read_text().splitlines()]
 
 
-@pytest.mark.parametrize(("spec", "namespace"), [(GREEN, NS), (BATCH, "taxi-yellow")])
+@pytest.mark.parametrize(
+    ("spec", "namespace"),
+    [
+        (GREEN, NS),
+        (BATCH, "taxi-yellow"),
+        (load(ROOT / "workloads/yellow.json"), "taxi-yellow"),
+    ],
+)
 def test_signed_build_can_be_released_again_and_audited(policy, spec, namespace):
     policy.evaluate("sign", namespace, spec, REVISION)
     assert stat.S_IMODE(policy.key.stat().st_mode) == 0o600

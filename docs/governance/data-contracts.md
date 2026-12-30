@@ -51,6 +51,8 @@ The [batch scorer](../../module06/homework/batch.py) and [notebook helpers](../.
 
 Under `yellow-duration-v1`, all four source columns are required even for an empty file. Zero input rows or zero eligible rows produce an empty table with the same two column types. The [manifest](../../module06/README.md#verify-a-batch-output) records null mean and standard deviation for both cases. Its input and excluded counts distinguish the two. Missing or unreadable inputs fail the job.
 
+Manifest schema 1 accepts an optional `producer` object. When present it requires a pinned `image_digest`, the `model_name` of `yellow-course` and a positive string `model_version`. A release-bound verifier checks that identity against its expected release and checks the model hash even for older manifests. The [migration drill](../operations/runbooks/yellow-batch.md#check-a-contract-migration) exercises both reader generations.
+
 ## Monitoring population
 
 [Monitoring](../../module05/src/prepare_data.py) preserves rows that Green replay would exclude. For example, 101 miles triggers a quality flag in monitoring and disqualifies a replay request. The 100-mile limit is a project choice that can exclude genuine trips. `fare_amount` supports drift and quality analysis only.

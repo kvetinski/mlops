@@ -24,6 +24,8 @@ from mlops_zoomcamp import trips
 LOCATIONS = ["PULocationID", "DOLocationID"]
 REQUIRED = [*LOCATIONS, "tpep_pickup_datetime", "tpep_dropoff_datetime"]
 CONTRACT = "yellow-duration-v1"
+MODEL_NAME = "yellow-course"
+MODEL_VERSION = "1"
 RUNTIME_PACKAGES = ("numpy", "scipy", "pandas", "pyarrow")
 
 
@@ -84,6 +86,18 @@ def write_local(location: str, data: bytes) -> None:
         Path(stage.name).unlink(missing_ok=True)
 
 
+def check_model(expected: str, digest: str) -> None:
+    """Check the packaged identity before loading the exact bytes being scored."""
+    identity = {
+        "name": MODEL_NAME,
+        "version": MODEL_VERSION,
+        "contract": CONTRACT,
+        "sha256": digest,
+    }
+    if json.loads(expected) != identity:
+        raise ValueError("Yellow model differs from the expected release")
+
+
 def score_partition(
     year: int,
     month: int,
@@ -93,6 +107,8 @@ def score_partition(
     *,
     read: Callable[[str], bytes],
     write: Callable[[str, bytes], None],
+    expected_model: str | None = None,
+    image_digest: str | None = None,
 ) -> dict[str, Any]:
     if not 1 <= year <= 9999 or not 1 <= month <= 12:
         raise ValueError("Expected a year from 1 to 9999 and a month from 1 to 12")
@@ -114,6 +130,11 @@ def score_partition(
     del frame
     # Only load a verified, trusted model. Pickle can execute Python code.
     model_bytes = model_path.read_bytes()
+    model_hash = sha256(model_bytes)
+    if expected_model is not None:
+        check_model(expected_model, model_hash)
+        if not image_digest or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_digest):
+            raise ValueError("Expected a pinned Yellow release digest")
     if eligible.empty:
         predictions = np.empty(0, dtype=np.float64)
     else:
@@ -127,7 +148,7 @@ def score_partition(
         "partition": f"{year:04d}-{month:02d}",
         "input": {"path": input_path, "sha256": input_hash, "rows": total},
         "model": {
-            "sha256": sha256(model_bytes),
+            "sha256": model_hash,
             "scikit_learn": version("scikit-learn"),
         },
         "runtime": {
@@ -149,6 +170,12 @@ def score_partition(
         "mean_minutes": float(predictions.mean()) if len(result) else None,
         "std_minutes": float(predictions.std()) if len(result) else None,
     }
+    if expected_model is not None:
+        manifest["producer"] = {
+            "image_digest": image_digest,
+            "model_name": MODEL_NAME,
+            "model_version": MODEL_VERSION,
+        }
     encoded = (
         json.dumps(manifest, sort_keys=True, indent=2, allow_nan=False).encode() + b"\n"
     )
@@ -167,6 +194,15 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     ):
         raise ValueError("Unexpected batch manifest contract")
     try:
+        if "producer" in manifest:
+            producer = manifest["producer"]
+            if (
+                not isinstance(producer, dict)
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", producer["image_digest"])
+                or producer["model_name"] != MODEL_NAME
+                or not re.fullmatch("[1-9][0-9]*", producer["model_version"])
+            ):
+                raise ValueError("Invalid batch producer")
         hashes = (
             manifest["input"]["sha256"],
             manifest["model"]["sha256"],

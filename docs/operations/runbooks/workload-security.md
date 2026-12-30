@@ -10,7 +10,7 @@ make green-up
 make security-check
 ```
 
-The first command checks the contracts, both rendered Pod templates and the local signature verifier without Docker. The live check requires a healthy baseline. It samples 100 predictions, tests authorization using impersonated service accounts and saves `security.log` in the printed `build/delivery/run.*/` directory. Look for `Verified workload security controls`. A denial must match the specific expected reason. A broken API server or DNS lookup fails the check.
+The first command checks the contracts, rendered Pod templates and local signature verifier without Docker. The live check requires a healthy baseline. It samples 100 predictions, tests authorization using impersonated service accounts and saves `security.log` in the printed `build/delivery/run.*/` directory. Look for `Verified workload security controls`. A denial must match the specific expected reason. A broken API server or DNS lookup fails the check.
 
 | Check | Expected result |
 | --- | --- |
@@ -35,7 +35,9 @@ audit="build/platform/audit/$(cat build/platform/taxi-lab-control-plane.id)"
 jq -c '[.time,.action,.decision,.release,.subject.image,.subject.model.sha256,.commit]' "$audit/decisions.jsonl"
 ```
 
-The host records signing, verification, publication and grant removal. A `published` event identifies the in-cluster Git commit. Check Argo CD health and the current ReplicaSet separately. Match the statement ID to its detached `.sig` file and the public key `signer.pub`. A deliberate `policy-probe` denial comes from the changed fingerprint test. Kubernetes dry-run results are in `security.log`. The local lab does not collect a general Kubernetes API audit log.
+The host records signing, verification, publication and grant removal. A Green `published` event identifies the in-cluster Git commit. Check Argo CD health and the current ReplicaSet separately. The [Yellow drill](yellow-batch.md) records signing and verification, then saves the directly applied CronJob in `build/yellow.*/cron.json`. It also checks that Green denies the approved Yellow image.
+
+Match the statement ID to its detached `.sig` file and the public key `signer.pub`. A deliberate `policy-probe` denial comes from the changed fingerprint test. Kubernetes dry-run results from `make security-check` are in `security.log`. The local lab does not collect a general Kubernetes API audit log.
 
 Run `make green-drill` to test a signed fault image. After recovery, expect a `revoked` event and a denied dry run for that digest. The stable image must stay approved. If interrupted while the fault image is active, first restore service using the [rollout runbook](green-rollout.md#inspect-and-recover). Inspect the grant list before resuming the lab.
 

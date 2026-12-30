@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Contract](../../ci/workload.py) · [Chart](../../infrastructure/delivery/chart) · [Conformance suite](../../tests/test_workloads.py)
 
-A workload release is one JSON file. A team owns the container, model, input contract and recovery instructions. The platform checks the declaration and renders Kubernetes resources. The current automated deployment is the [Green lab](runbooks/green-rollout.md). Adding a file runs validation only.
+A workload release is one JSON file. A team owns the container, model, input contract and recovery instructions. The platform checks the declaration and renders Kubernetes resources. The [Green lab](runbooks/green-rollout.md) uses Argo CD and the [Yellow lab](runbooks/yellow-batch.md) applies a suspended CronJob. Adding a file runs validation only.
 
 ## Try both paths locally
 
@@ -12,10 +12,11 @@ Use Python 3.12, GNU Make, Helm and a checkout of this repository. The draft and
 make setup-green
 UV_OFFLINE=1 make test-workloads
 .venvs/green/bin/python -m ci.workload render workloads/green.json
+.venvs/green/bin/python -m ci.workload render workloads/yellow.json
 .venvs/green/bin/python -m ci.workload render workloads/templates/batch.json
 ```
 
-Expect one Rollout, one AnalysisTemplate, one autoscaler and three Services for Green. The batch example renders a suspended CronJob. Its image and model are illustrative. Both examples use sample team names. The Green example records a previous local fixture whose registry has been removed. Use the live publisher to bind a fresh build before deploying Green.
+Expect one Rollout, one AnalysisTemplate, one autoscaler and three Services for Green. Yellow and the generic batch template each render a suspended CronJob. The template has illustrative image and model values. Green and Yellow use sample owners and previously measured local digests. The live commands bind fresh build outputs in ignored directories.
 
 ## Create a release
 
@@ -46,6 +47,7 @@ WORKLOAD_PATH=build/workloads/monthly-demo.json make test-workloads
 | `telemetry` | Emit JSON events with a trace ID. Online services expose Prometheus metrics. Batch jobs emit a completion event with status and release, including on failure. The chart records these expectations in pod annotations. |
 | Online `rollout` | Use canary delivery, at least two replicas, a maximum at least as large as the minimum, and a CPU target of 1–100%. The first weight must provide at least one replica at minimum scale and stay at or below 50%. Require at least 100 predictions and 99% good responses. |
 | Batch `schedule` and `args` | Pass an argument array to the image entrypoint. Use five numeric cron fields in `Etc/UTC` with single spaces, wildcards, ranges or steps. Sunday is 0. Forbid overlaps, set a deadline of 1–86,400 seconds and allow 0–3 retries. Explicitly set `suspend`. |
+| Optional batch `dataClaim` | Chart 0.3.0 mounts a pre-provisioned, namespace-local claim at `/data` with group 10001. Use a slug for the name. Omit for jobs without a volume. Review access to the entire claim, ownership and retention before deployment. |
 
 The validator rejects unknown versions, extra or duplicate keys, incompatible fields, missing values and invalid combinations. Its [Pydantic definitions](../../ci/workload.py) are the source for editor schema generation. Cross-field rules, calendar validity and runbook existence still require the validator.
 
@@ -81,4 +83,4 @@ jobs:
 A successful check establishes that the declared values reach the rendered resources. It cannot prove ownership, pullability, accuracy or actual telemetry emission. Before enabling a workload, verify the artifact provenance, test the image against its reference input, confirm the destination namespace and inspect runtime signals. Keep the last validated release available for recovery.
 
 - **Online** images serve HTTP on port 8000 with `/livez`, `/readyz` and `/metrics`. Configure Prometheus discovery with the workload name as the job and the Rollouts pod hash as `revision`. The analysis uses `taxi_prediction_slo_total` with a `good` outcome. Green already has [discovery](../../infrastructure/platform/manifests/prometheus.yml) and an [Argo CD Application](../../infrastructure/delivery/application.yaml). Its publisher replaces the example digest, release label and fingerprint with the local build values. The API verifies its loaded package before readiness. See the [abort and recovery drill](runbooks/green-rollout.md).
-- **Batch** images must select a deterministic partition, verify the model, write idempotent output and report the outcome. Test a single job in isolation before enabling the schedule. After a failure, suspend new runs, check active jobs, verify the last completed partition and restore the previous release before retrying. The example has no published image or storage configuration. The [existing Yellow scorer](../../module06/README.md) retains its separate execution path.
+- **Batch** images must select a deterministic partition, verify the model, write idempotent output and report the outcome. Test a single job in isolation before enabling the schedule. After a failure, suspend new runs, check active jobs, verify the last completed partition and restore the previous release before retrying. The [Yellow drill](runbooks/yellow-batch.md) exercises the same [Module 6 scorer](../../module06/README.md) with a mounted partition. Use its [migration procedure](runbooks/yellow-batch.md#check-a-contract-migration) when updating the chart or consumers.

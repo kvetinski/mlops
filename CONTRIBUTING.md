@@ -50,6 +50,8 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make platform-verify` | Checks deployment health, the dashboard queries, the prior verification run and a new MLflow artifact in PostgreSQL and MinIO. |
 | `make test-canary` | Helm and Docker. Runs the rendered canary query against synthetic Prometheus series without a cluster. |
 | `make green-up` | [Green rollout prerequisites](docs/operations/runbooks/green-rollout.md). Starts the platform, installs controllers and deploys a synthetic Green API. |
+| `make yellow-migration` | Git history including `058a35d`, Helm, jq and the pinned course model. [Compare old and new readers](docs/operations/runbooks/yellow-batch.md#check-a-contract-migration) without a cluster. |
+| `make yellow-check` | Requires `green-up`. [Deploy the suspended Yellow CronJob](docs/operations/runbooks/yellow-batch.md), score a synthetic partition, retry, reject a wrong model and verify the retained result. |
 | `make security-check` | Requires `green-up`. [Checks access and image approvals](docs/operations/runbooks/workload-security.md) with namespace permission checks, server dry runs and temporary Pods and a Secret. |
 | `make green-drill` | Requires `green-up`. Intentionally sends failing predictions to a canary and checks automatic recovery before reconciling Git. Use only in the disposable lab. |
 | `make green-scale` | Requires `green-up`. Generates prediction load and verifies autoscaling in both directions. |
