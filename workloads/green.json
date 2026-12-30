@@ -1,0 +1,30 @@
+{
+  "apiVersion": "taxi.local/v1",
+  "kind": "online",
+  "name": "green",
+  "owner": "taxi-serving",
+  "runbook": "docs/operations/runbooks/green-rollout.md",
+  "repository": "localhost:5001/taxi/green",
+  "digest": "sha256:0a5d3fc35bbd22bec7c3d486b773dace0d925cab62f9dadf4a91be80f24525a4",
+  "release": "baseline",
+  "model": {
+    "name": "green-ci-fixture",
+    "version": "1",
+    "sha256": "0d79239616322037ce505706b992bf3a6c8fbe08b448ee37863cd7f879074b45",
+    "contract": "green-v1"
+  },
+  "resources": {
+    "requests": {"cpuMillis": 250, "memoryMiB": 384},
+    "limits": {"cpuMillis": 1000, "memoryMiB": 768}
+  },
+  "telemetry": {"logs": "json", "metrics": "prometheus", "traces": "trace_id"},
+  "rollout": {
+    "strategy": "canary",
+    "weightPercent": 50,
+    "minReplicas": 2,
+    "maxReplicas": 4,
+    "targetCPU": 65,
+    "minRequests": 100,
+    "minGoodPercent": 99
+  }
+}

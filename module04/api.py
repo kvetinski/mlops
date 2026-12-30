@@ -1,6 +1,8 @@
 """Serve a validated, local Green Taxi replay model."""
 
+import json
 import math
+import os
 import pickle
 import time
 from contextlib import asynccontextmanager
@@ -189,15 +191,16 @@ class ReplayPrediction(PredictionResponse):
     model: ModelMetadata
 
 
-def load_package_with_details():
-    directory = ARTIFACTS_DIR / "bundle"
+def load_package_with_details(artifacts: Path | None = None):
+    artifacts = artifacts or ARTIFACTS_DIR
+    directory = artifacts / "bundle"
     if directory.exists():
         model, details = load_replay(directory)
     else:
         # Existing trusted local course packages predate versioned bundles.
-        directory = ARTIFACTS_DIR / "model"
+        directory = artifacts / "model"
         forest = mlflow.sklearn.load_model(str(directory))
-        with (ARTIFACTS_DIR / "dv.pkl").open("rb") as stream:
+        with (artifacts / "dv.pkl").open("rb") as stream:
             model = bundle(pickle.load(stream), forest)
         details = {"format": "legacy"}
         if not math.isfinite(float(model.predict(EXAMPLE)[0])):
@@ -233,6 +236,11 @@ def load_package():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     model, metadata = load_package()
+    expected = os.getenv("TAXI_EXPECTED_MODEL")
+    if expected is not None and json.loads(expected) != metadata.model_dump(
+        include={"name", "version", "sha256", "contract"}
+    ):
+        raise ValueError("Packaged model does not match the workload specification")
     app.state.telemetry = Telemetry("green-replay")
     app.state.metadata = metadata
     app.state.model = model

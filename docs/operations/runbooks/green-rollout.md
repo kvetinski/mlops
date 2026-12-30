@@ -20,6 +20,8 @@ The first command tests the rendered Prometheus query without a cluster. `green-
 
 The [shared API build](../../../ci/build_api.sh) trains on synthetic trips in a temporary SQLite MLflow registry. The API image contains a validated bundle. This process leaves your module artifacts, shared registry and model aliases alone. `build/delivery/fixture.json` records the expected prediction, training run, source revision and local image digest. Startup reuses that fixture while its digest exists in the lab registry. Recreate the disposable lab to rebuild it after API or training changes.
 
+The [Green specification](../../../workloads/green.json) sets the reviewed deployment policy. For each release the publisher binds the local image digest, release label and packaged model fingerprint, then checks the [workload contract](../workload-onboarding.md). Green verifies the expected model name, version, contract and fingerprint before becoming ready. A mismatch stops startup. After upgrading from a lab that predates model fingerprints, recreate the disposable lab to obtain a new fixture.
+
 Only the chart and release values enter the in-cluster [Git repository](../../../infrastructure/delivery/git.yaml). Argo CD fetches its main branch over read-only, unauthenticated Git. The publisher uses pod exec to write a commit. This design keeps the drill independent of external accounts. Git history disappears when the releases pod is replaced. It cannot serve as a durable audit log.
 
 ## Rehearse promotion and recovery

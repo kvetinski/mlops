@@ -1,6 +1,2 @@
-# The local delivery command supplies the registry digest and unique rollout ID.
-digest: ""
-release: ""
-minReplicas: 2
-maxReplicas: 4
-targetCPU: 65
+# Supply the complete validated taxi.local/v1 release as the values file.
+{}

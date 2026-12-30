@@ -61,6 +61,10 @@ MLflow proxies artifact transfers so a client using the tracking URI can upload 
 
 The workload namespaces separate the optional [Green rollout](../operations/runbooks/green-rollout.md) in `taxi-green` from the reserved `taxi-yellow` namespace. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. Network access between namespaces remains open. This cluster assumes one trusted developer and disposable data.
 
+### Workload contract
+
+The [release contract](../../ci/workload.py) describes the operational requirements shared by online and batch workloads. The [chart](../../infrastructure/delivery/chart) projects those settings into the pod template. A service gets a Rollout, analysis, autoscaler and Services. A scheduled job gets a CronJob. Each workload owns its feature definitions, model fingerprint and prediction semantics. The [onboarding guide](../operations/workload-onboarding.md) describes the checks and the boundary between rendering and deployment.
+
 ### Green release control
 
 The [publisher](../../infrastructure/delivery/publish.sh) commits the Helm chart and release values to a temporary Git service in the cluster. Argo CD renders that chart and reconciles the declared resources. The autoscaler owns the replica count. Argo Rollouts owns the stable and canary selectors and decides whether to promote the candidate. The [Application](../../infrastructure/delivery/application.yaml) excludes just those fields from reconciliation.

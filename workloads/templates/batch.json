@@ -1,0 +1,30 @@
+{
+  "apiVersion": "taxi.local/v1",
+  "kind": "batch",
+  "name": "batch",
+  "owner": "example-analytics",
+  "runbook": "docs/operations/runbooks/runtime.md",
+  "repository": "registry.example.org/demos/batch",
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "release": "example-1",
+  "model": {
+    "name": "duration-example",
+    "version": "1",
+    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "contract": "duration-v1"
+  },
+  "resources": {
+    "requests": {"cpuMillis": 500, "memoryMiB": 1024},
+    "limits": {"cpuMillis": 1500, "memoryMiB": 2048}
+  },
+  "telemetry": {"logs": "json", "metrics": "completion-event", "traces": "trace_id"},
+  "args": ["score"],
+  "schedule": {
+    "cron": "0 6 1 * *",
+    "timeZone": "Etc/UTC",
+    "concurrencyPolicy": "Forbid",
+    "suspend": true,
+    "activeDeadlineSeconds": 3600,
+    "backoffLimit": 1
+  }
+}

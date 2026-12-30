@@ -1,11 +1,12 @@
+{{- if eq .Values.kind "online" }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: green
+  name: {{ .Values.name | quote }}
 spec:
-  scaleTargetRef: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: green}
-  minReplicas: {{ .Values.minReplicas }}
-  maxReplicas: {{ .Values.maxReplicas }}
+  scaleTargetRef: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: {{ .Values.name | quote }}}
+  minReplicas: {{ .Values.rollout.minReplicas }}
+  maxReplicas: {{ .Values.rollout.maxReplicas }}
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 60
@@ -15,4 +16,5 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: {{ .Values.targetCPU }}
+          averageUtilization: {{ .Values.rollout.targetCPU }}
+{{- end }}

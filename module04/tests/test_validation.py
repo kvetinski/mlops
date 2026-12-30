@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -90,6 +91,23 @@ def test_incompatible_package_preserves_existing_files(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="Encoder mapping"):
         package_model.install("2", stored)
     assert live.read_bytes() == b"existing"
+
+
+@pytest.mark.parametrize("field", ["name", "version", "contract", "sha256"])
+def test_mismatched_workload_refuses_startup(monkeypatch, field):
+    identity = dict(name="demo", version="1", contract="demo-v1", sha256="a" * 64)
+    metadata = api.ModelMetadata(
+        **identity, uri="models:/demo/1", format="green-replay-v1", run_id="example"
+    )
+    monkeypatch.setattr(api, "load_package", lambda: (object(), metadata))
+    monkeypatch.setenv("TAXI_EXPECTED_MODEL", json.dumps({**identity, field: "wrong"}))
+
+    async def exercise():
+        async with api.lifespan(app):
+            pytest.fail("The wrong model became ready")
+
+    with pytest.raises(ValueError, match="workload specification"):
+        asyncio.run(exercise())
 
 
 def test_probes_and_model_lifecycle(monkeypatch):

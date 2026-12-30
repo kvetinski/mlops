@@ -119,7 +119,8 @@ with_client() (
     healthy
     stable=$(green get rollout green -o jsonpath='{.status.stableRS}')
     sha=$(kube get --raw /api/v1/namespaces/taxi-green/services/green:80/proxy/v1/model |
-        jq -er 'select(.name=="green-ci-fixture" and .contract=="green-v1") | .sha256')
+        jq -er --slurpfile f "$report/fixture.json" '
+            select(.run_id==$f[0].run and ({name,version,contract,sha256}==$f[0].model)) | .sha256')
     [[ "$sha" =~ ^[a-f0-9]{64}$ ]] || fail "Missing baseline model fingerprint"
     green delete pod green-check --ignore-not-found --timeout=45s
     trap 'green delete pod green-check --ignore-not-found --wait=false' EXIT

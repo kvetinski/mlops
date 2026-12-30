@@ -7,7 +7,7 @@ publish_release() (
     dest=$work/chart
     mkdir -p "$dest"
     cp -r "$delivery_dir/chart/." "$dest/"
-    jq -n --arg digest "$digest" --arg release "$release" '{digest:$digest,release:$release}' > "$dest/release.json"
+    .venvs/green/bin/python -m ci.workload bind-green "$lab/fixture.json" "$digest" "$release" > "$dest/release.json"
     helm lint "$dest" -f "$dest/release.json"
     helm template green "$dest" -f "$dest/release.json" |
         kube -n taxi-green apply --dry-run=server -f - >/dev/null

@@ -1,7 +1,8 @@
+{{- if eq .Values.kind "online" }}
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
-  name: prediction-budget
+  name: {{ .Values.name }}-prediction-budget
 spec:
   args:
     - name: revision
@@ -11,14 +12,15 @@ spec:
       interval: 10s
       count: 2
       failureLimit: 0
-      successCondition: len(result) == 1 && result[0] >= 0.99
-      failureCondition: len(result) != 1 || !(result[0] >= 0.99)
+      successCondition: len(result) == 1 && result[0] >= {{ divf .Values.rollout.minGoodPercent 100 }}
+      failureCondition: len(result) != 1 || !(result[0] >= {{ divf .Values.rollout.minGoodPercent 100 }})
       provider:
         prometheus:
           address: http://prometheus.taxi-observability.svc:9090
           query: |
             (
-              sum(increase(taxi_prediction_slo_total{job="green",revision="{{ "{{args.revision}}" }}",outcome="good"}[45s]))
+              sum(increase(taxi_prediction_slo_total{job="{{ .Values.name }}",revision="{{ "{{args.revision}}" }}",outcome="good"}[45s]))
               /
-              (sum(increase(taxi_prediction_slo_total{job="green",revision="{{ "{{args.revision}}" }}"}[45s])) >= 100)
+              (sum(increase(taxi_prediction_slo_total{job="{{ .Values.name }}",revision="{{ "{{args.revision}}" }}"}[45s])) >= {{ .Values.rollout.minRequests }})
             ) or vector(0)
+{{- end }}

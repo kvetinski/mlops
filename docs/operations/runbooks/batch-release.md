@@ -19,6 +19,7 @@ make ci-batch
 | Gate | Evidence to inspect |
 | --- | --- |
 | Offline | Data eligibility, schema and model compatibility, segment thresholds, recovery, QA and [delivery policy tests](../../../tests/test_delivery.py). |
+| Workloads | The [shared suite](../workload-onboarding.md) checks the workload catalog and verifies the rendered Helm resources. It runs without deployment credentials. |
 | Green replay | The [fixture](../../../ci/green_fixture.py) trains on synthetic trips, checks validation segments and registers a pipeline in temporary SQLite. The [HTTP check](../../../ci/test_api.sh) verifies its run ID and reference prediction inside the API image. This fixture cannot establish real-world accuracy. Only the batch image is eligible for publication. |
 | Infrastructure | [Terraform](../../../module06/terraform) must reject an invalid bucket, create the requested loopback LocalStack bucket and produce a second plan with no changes. A missing bucket fails the release test. |
 | Batch | [Integration](../../../module06/homework/integration_test.py) runs the image by ID, compares two retained predictions with the pinned model and verifies populated and empty Parquet outputs. |

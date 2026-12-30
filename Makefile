@@ -12,7 +12,7 @@ SOURCES := ci conftest.py infrastructure/platform infrastructure/delivery src te
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
         observability-up observability-down live-observability replay-monitoring live-replay test-replay-db \
         incident-drill test-alerts test-canary platform-tools platform-up platform-verify platform-down \
-        green-up green-drill green-scale
+        green-up green-drill green-scale check-workloads test-workloads
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -26,7 +26,16 @@ $(addprefix setup-,$(GROUPS)): setup-%: $(UV)
 notebook-green notebook-batch: notebook-%: $(UV)
 	UV_PROJECT_ENVIRONMENT=.venvs/notebook-$* $(UV) sync --locked --python $(PYTHON) --group $* --group notebook
 
-check: deps lint typecheck test
+check: deps lint typecheck check-workloads test
+
+export WORKLOAD_PATH ?= workloads
+
+check-workloads: setup-green
+	$(GREEN)/python -m ci.workload check -- "$$WORKLOAD_PATH"
+
+test-workloads: setup-green
+	$(GREEN)/python -m ci.workload check --helm -- "$$WORKLOAD_PATH"
+	$(GREEN)/python -m pytest -q tests/test_workloads.py tests/test_green_rollout.py
 
 deps: setup
 	$(UV) pip check --python $(GREEN)/python

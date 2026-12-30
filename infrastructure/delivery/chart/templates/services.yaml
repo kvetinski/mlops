@@ -1,13 +1,15 @@
-{{- range $service := list "green" "green-stable" "green-canary" }}
+{{- if eq .Values.kind "online" }}
+{{- range $suffix := list "" "-stable" "-canary" }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ $service }}
+  name: {{ printf "%s%s" $.Values.name $suffix | quote }}
 spec:
-  selector: {app: green}
+  selector: {app: {{ $.Values.name | quote }}}
   ports:
     - name: http
       port: 80
       targetPort: http
+{{- end }}
 {{- end }}

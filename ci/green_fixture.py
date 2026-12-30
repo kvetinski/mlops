@@ -15,7 +15,7 @@ from mlops_zoomcamp.registry import log_replay
 from module02 import release
 from module02.preprocess_data import prepare_replay
 from module02.study import checked_audit, load_pickle
-from module04 import package_model
+from module04 import api, package_model
 
 
 def write_months(directory: Path):
@@ -51,10 +51,22 @@ def main(work: Path):
     report = release.compare({"candidate": version}, work)
     if report["rejections"]:
         raise ValueError(report["rejections"])
-    package_model.install(version, work / "context/module04/artifacts")
+    artifacts = work / "context/module04/artifacts"
+    package_model.install(version, artifacts)
+    _, metadata, _ = api.load_package_with_details(artifacts)
+    if metadata.run_id != run.info.run_id:
+        raise ValueError("Packaged model belongs to a different training run")
     # Row 0 is the reference request used by the HTTP regression tests.
     (work / "expected.json").write_text(
-        json.dumps({"minutes": model.predict(features)[0], "run": run.info.run_id})
+        json.dumps(
+            {
+                "minutes": model.predict(features)[0],
+                "run": run.info.run_id,
+                "model": metadata.model_dump(
+                    include={"name", "version", "sha256", "contract"}
+                ),
+            }
+        )
     )
 
 

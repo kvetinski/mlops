@@ -1,55 +1,39 @@
-{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.digest) -}}
-{{- fail "Supply the immutable Green image digest" -}}
-{{- end -}}
-{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" .Values.release) -}}
-{{- fail "Supply a unique release label" -}}
-{{- end -}}
+{{- if eq .Values.kind "online" }}
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
-  name: green
+  name: {{ .Values.name | quote }}
 spec:
-  replicas: {{ .Values.minReplicas }}
+  replicas: {{ .Values.rollout.minReplicas }}
   revisionHistoryLimit: 3
   progressDeadlineSeconds: 240
   progressDeadlineAbort: true
   selector:
-    matchLabels: {app: green}
+    matchLabels: {app: {{ .Values.name | quote }}}
   strategy:
     canary:
-      stableService: green-stable
-      canaryService: green-canary
+      stableService: {{ .Values.name }}-stable
+      canaryService: {{ .Values.name }}-canary
       maxSurge: 1
       maxUnavailable: 0
       steps:
-        - setWeight: 50
+        - setWeight: {{ .Values.rollout.weightPercent }}
         - analysis:
             templates:
-              - templateName: prediction-budget
+              - templateName: {{ .Values.name }}-prediction-budget
             args:
               - name: revision
                 valueFrom: {podTemplateHashValue: Latest}
   template:
     metadata:
-      labels:
-        app: green
-        taxi.local/release: {{ .Values.release | quote }}
+      {{- include "taxi.metadata" .Values | nindent 6 }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 15
       containers:
-        - name: green
-          image: localhost:5001/taxi/green@{{ .Values.digest }}
-          imagePullPolicy: IfNotPresent
+        - {{- include "taxi.container" .Values | nindent 10 }}
           ports: [{name: http, containerPort: 8000}]
-          env:
-            - {name: TAXI_RELEASE, value: {{ .Values.digest | quote }}}
-            - {name: OPENBLAS_NUM_THREADS, value: "1"}
-            - {name: MLFLOW_DISABLE_TELEMETRY, value: "true"}
-          resources:
-            requests: {cpu: 250m, memory: 384Mi}
-            limits: {cpu: "1", memory: 768Mi}
           startupProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 3
@@ -62,3 +46,4 @@ spec:
             httpGet: {path: /livez, port: http}
             periodSeconds: 10
             timeoutSeconds: 3
+{{- end }}

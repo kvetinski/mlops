@@ -24,7 +24,8 @@ port=${API_TEST_PORT:-18001}
 export TAXI_API_URL="http://127.0.0.1:$port"
 export TAXI_EXPECTED_MINUTES
 TAXI_EXPECTED_MINUTES=$(jq -er .minutes "$work/expected.json")
-container=$(docker run -d --network host --no-healthcheck "$name" \
+container=$(docker run -d --network host --no-healthcheck \
+  -e "TAXI_EXPECTED_MODEL=$(jq -ec .model "$work/expected.json")" "$name" \
   python -m uvicorn module04.api:app --host 127.0.0.1 --port "$port")
 for _ in {1..90}; do
   if curl --max-time 2 --noproxy '*' -fs "$TAXI_API_URL/readyz" >/dev/null; then

@@ -52,6 +52,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 ## Engineering decisions and operating limits
 
 - [Run the local Kubernetes platform](docs/operations/runbooks/local-platform.md). Start a single-node kind cluster, verify MLflow metadata and artifacts, inspect service probes in Grafana and tear down the lab. The existing module commands still work independently.
+- [Onboard an API or scheduled job](docs/operations/workload-onboarding.md). Validate a versioned release, render the Helm chart and check ownership, model identity, resources and delivery policy before deployment.
 - [Rehearse a Green canary release](docs/operations/runbooks/green-rollout.md). Deploy a packaged model through Helm and Argo CD, then watch Argo Rollouts restore the stable API when the candidate fails prediction requests.
 - [Separate forecasts from replay](docs/decisions/001-prediction-time-contract.md). A release decision needs an evaluation population and features that match the intended request.
 - [Isolate model runtimes](docs/decisions/002-environment-isolation.md). The training and batch models use different scikit-learn versions under one dependency lock.

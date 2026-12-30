@@ -19,6 +19,7 @@
 | Run an inclusive backfill or schedule a rolling window | [Backfill](../module03/README.md#backfill-a-range) · [Scheduling](../module03/README.md#schedule-monthly-training) |
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
 | Bootstrap, size or tear down the local Kubernetes platform | [Platform runbook](operations/runbooks/local-platform.md) · [Cluster boundaries](architecture/overview.md#local-kubernetes-platform) |
+| Add an API or scheduled job and check its release policy | [Workload onboarding](operations/workload-onboarding.md) · [Conformance tests](../tests/test_workloads.py) |
 | Promote an API revision or verify recovery after a failed canary | [Green rollout runbook](operations/runbooks/green-rollout.md) |
 | Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
 | Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |

@@ -1,0 +1,25 @@
+{{- if eq .Values.kind "batch" }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Values.name | quote }}
+spec:
+  schedule: {{ .Values.schedule.cron | quote }}
+  timeZone: {{ .Values.schedule.timeZone }}
+  concurrencyPolicy: {{ .Values.schedule.concurrencyPolicy }}
+  suspend: {{ .Values.schedule.suspend }}
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ .Values.schedule.activeDeadlineSeconds }}
+      backoffLimit: {{ .Values.schedule.backoffLimit }}
+      template:
+        metadata:
+          {{- include "taxi.metadata" .Values | nindent 10 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          containers:
+            - {{- include "taxi.container" .Values | nindent 14 }}
+              args: {{ .Values.args | toJson }}
+{{- end }}

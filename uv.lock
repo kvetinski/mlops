@@ -2148,6 +2148,7 @@ dev = [
 ]
 green = [
     { name = "click" },
+    { name = "cronsim" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "hyperopt" },
@@ -2234,6 +2235,7 @@ dev = [
 ]
 green = [
     { name = "click" },
+    { name = "cronsim", specifier = ">=2.9,<3" },
     { name = "fastapi", specifier = "==0.154.0" },
     { name = "httpx" },
     { name = "hyperopt", specifier = "==0.3.0" },

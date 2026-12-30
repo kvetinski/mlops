@@ -21,6 +21,8 @@ def render(digest, release):
             "template",
             "green",
             str(CHART),
+            "-f",
+            str(LAB.parents[1] / "workloads/green.json"),
             "--set-string",
             f"digest={digest},release={release}",
         ],
@@ -80,7 +82,9 @@ def test_chart_matches_artifact_health_and_scaling_contract():
     )
     weight, gate = canary["steps"]
     assert weight["setWeight"] == 50
-    assert gate["analysis"]["templates"] == [{"templateName": "prediction-budget"}]
+    assert gate["analysis"]["templates"] == [
+        {"templateName": "green-prediction-budget"}
+    ]
     assert gate["analysis"]["args"] == [
         {"name": "revision", "valueFrom": {"podTemplateHashValue": "Latest"}}
     ]

@@ -35,6 +35,10 @@ make check
 
 If the change affects a serialized model, verify the artifact and compare predictions in its target runtime. Use `make model` for the pinned Yellow Taxi binary. The [Green workflow](module02/README.md#running-locally) creates its own registered model. Only load trusted serialized artifacts.
 
+## Check a workload
+
+Follow the [onboarding guide](docs/operations/workload-onboarding.md) to add a release under `workloads/`. `make check-workloads` checks the catalog without a cluster or Helm and runs as part of `make check`. With Helm installed, `make test-workloads` also verifies rendered resources. Set `WORKLOAD_PATH` to test a single file or directory. The [reusable workflow](.github/workflows/workloads.yml) checks the full catalog before publication.
+
 ## Live checks
 
 Start the relevant services first. The [Makefile](Makefile) keeps these checks separate from the offline suites.
