@@ -1,8 +1,8 @@
-# Module 4 — Model Deployment: NYC Green Taxi Trip Duration
+# Module 04 — Green Taxi inference with FastAPI
 
 [Documentation](../docs/README.md) · [HTTP contract](../docs/governance/data-contracts.md#green-taxi-http-replay) · [Benchmark results](../docs/experiments/inference-benchmarks.md)
 
-A local **FastAPI service** for replaying completed NYC Green Taxi trips. It loads a registered Random Forest and its matching `DictVectorizer` on startup and runs inside a Docker image **without requiring a live MLflow server**. See the [pickup-time experiment](../docs/experiments/pickup-time-feature-comparison.md) for a forecast using only information available when the meter starts.
+Serve a [packaged pipeline](#reproduce-locally) for completed Green Taxi trips. FastAPI loads the model at startup and can serve requests while MLflow is offline. The [pickup-time experiment](../docs/experiments/pickup-time-feature-comparison.md) evaluates what can be predicted when the meter starts.
 
 The [batch exercise](#yellow-taxi-batch-exercise) uses a separate Yellow Taxi model. [Module 6](../module06/README.md) tests that scorer with local S3 storage.
 
@@ -125,7 +125,7 @@ The [HTTP tests](tests/test_api.py) cover both client contracts, probes, model i
 
 ## HTTP performance benchmark
 
-The [benchmark report](../docs/experiments/inference-benchmarks.md) covers the request mix, latency percentiles, throughput, plots and reproduction commands. The recorded runs used one worker on one host and predate the bundled pipeline.
+The [benchmark report](../docs/experiments/inference-benchmarks.md) covers the request mix, latency percentiles, throughput, plots and reproduction commands. The recorded runs used one worker on one host and predate the bundled pipeline. For capacity planning, repeat the benchmark with the current bundle and record CPU and memory use across multiple trials.
 
 ## Yellow Taxi batch exercise
 
@@ -148,9 +148,5 @@ docker build -f module04/homework/Dockerfile -t taxi-batch-homework:local .
 ```
 
 The course base image bundles a different model from the one fetched by `make model`. Compare the manifest's `model.sha256` before comparing predictions. Use the [Module 6 image](../module06/README.md#container-packaging) to reproduce the pinned local model on S3.
-
-## Next improvements
-
-- Repeat the benchmark with multiple trials and CPU and memory measurements.
 
 Keep local models, raw data and new benchmark reports in their ignored directories.

@@ -1,4 +1,4 @@
-# Module 03 — ML Pipeline Orchestration
+# Module 03 — Green Taxi training with Prefect
 
 [Documentation](../docs/README.md) · [Pipeline failure runbook](../docs/operations/runbooks/pipeline-failure.md) · [Fingerprint and lineage](../docs/architecture/data-flow.md#how-the-prefect-fingerprint-works)
 

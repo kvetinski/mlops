@@ -1,40 +1,43 @@
 # Documentation
 
-[Project home](../README.md) · [Set up a development environment](../CONTRIBUTING.md) · [Recover a failed flow](operations/runbooks/pipeline-failure.md)
+[Project home](../README.md) · [Quick start](../README.md#quick-start) · [Contributing](../CONTRIBUTING.md) · [Implementation guides](#implementation-guides)
 
-## Find an answer
+Start with the [system architecture](architecture/overview.md) to see what runs together, or [follow a prediction](architecture/data-flow.md) from its source file to the deployed model. The [rollback postmortem](operations/incidents/unseen-route-regression.md) shows how lower overall error hid worse predictions on unfamiliar routes.
 
-| I need to… | Start here |
+## Models and data
+
+| Question | Where to look |
 | --- | --- |
-| Understand which components run together and what can fail independently | [Architecture overview](architecture/overview.md) |
-| Trace a prediction from an input file to a model version or batch output | [Data flow and lineage](architecture/data-flow.md) |
-| Check a field, a cutoff, a missing value or an HTTP response | [Data contracts](governance/data-contracts.md) |
-| Review Green Taxi coverage, intended use and performance gaps | [Data card](governance/green-data-card.md) · [Model card](governance/green-model-card.md) |
-| Verify workload access or investigate an image denial | [Security checks and audit records](operations/runbooks/workload-security.md) · [Threat model](governance/threat-model.md) |
-| Retry a prediction or verify a completed partition | [Replay API](../module04/README.md#api-contract) · [Batch verification](../module06/README.md#verify-a-batch-output) |
-| Decide which fields are safe to use at pickup | [ADR 001 · Prediction time](decisions/001-prediction-time-contract.md) |
-| Change a dependency without breaking a saved model | [ADR 002 · Runtime isolation](decisions/002-environment-isolation.md) |
-| Understand which artifacts form one deployable model | [ADR 003 · Model packaging](decisions/003-model-packaging.md) |
-| Compare forecast and replay error on the same trips | [Pickup-time feature comparison](experiments/pickup-time-feature-comparison.md) |
-| Check whether tuning improved accuracy on unseen routes | [Model selection and segment results](experiments/model-selection.md) |
-| Interpret the latency and throughput measurements | [HTTP inference benchmarks](experiments/inference-benchmarks.md) |
-| Run an inclusive backfill or schedule a rolling window | [Backfill](../module03/README.md#backfill-a-range) · [Scheduling](../module03/README.md#schedule-monthly-training) |
-| Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
-| Bootstrap, size or tear down the local Kubernetes platform | [Platform runbook](operations/runbooks/local-platform.md) · [Cluster boundaries](architecture/overview.md#local-kubernetes-platform) |
-| Recover tracking data and test dependency loss | [Tracker recovery runbook](operations/runbooks/tracker-recovery.md) · [RFC 001 · Migration and deprecation](rfcs/001-tracker-recovery.md) |
-| Compare recovery targets, release timings and capacity | [Platform measurements](experiments/platform-recovery.md) · [Capacity calculator](../infrastructure/platform/capacity.py) |
-| Add an API or scheduled job and check its release policy | [Workload onboarding](operations/workload-onboarding.md) · [Conformance tests](../tests/test_workloads.py) |
-| Run a Yellow Taxi Job or check reader compatibility | [Yellow batch runbook](operations/runbooks/yellow-batch.md) · [Migration drill](operations/runbooks/yellow-batch.md#check-a-contract-migration) |
-| Promote an API revision or verify recovery after a failed canary | [Green rollout runbook](operations/runbooks/green-rollout.md) |
-| Compare, promote or roll back a registered model | [Model release runbook](operations/runbooks/model-rollback.md) |
-| Inspect a software bill of materials, diagnose a failed check or release a batch image | [Batch image release runbook](operations/runbooks/batch-release.md) |
-| Trace a slow request or a failed job to its release | [Runtime dashboard, logs and traces](operations/runbooks/runtime.md) |
-| Check error budgets or investigate a regression | [Reliability runbook](operations/runbooks/reliability.md) · [Incident timeline and postmortem](operations/incidents/unseen-route-regression.md) |
-| Investigate a drift flag or missing labels | [Replay quality runbook](operations/runbooks/replay-quality.md) · [Seasonal comparisons and segment error](../module05/README.md#replay-results) |
+| What can a model know at pickup? | [Feature comparison](experiments/pickup-time-feature-comparison.md) · [Prediction-time decision](decisions/001-prediction-time-contract.md) |
+| Which trips qualify and how are fields validated? | [Data and HTTP contracts](governance/data-contracts.md) · [Green data card](governance/green-data-card.md) |
+| How well does the model handle unfamiliar routes? | [Model selection results](experiments/model-selection.md) · [Green model card](governance/green-model-card.md) |
+| What travels with a model version? | [Pipeline packaging](decisions/003-model-packaging.md) · [Runtime isolation](decisions/002-environment-isolation.md) |
+| How does request concurrency affect latency? | [Inference benchmarks and limitations](experiments/inference-benchmarks.md) |
 
-An architecture decision record (ADR) explains a choice and when to reconsider it. Experiments preserve measurements and their limits. The module guides below contain the commands for each workload.
+## Run and troubleshoot
+
+| Task | Procedure |
+| --- | --- |
+| Schedule training or recover an interrupted window | [Schedule](../module03/README.md#schedule-monthly-training) · [Backfill](../module03/README.md#backfill-a-range) · [Pipeline recovery](operations/runbooks/pipeline-failure.md) |
+| Compare, promote or roll back a registered model | [Model release](operations/runbooks/model-rollback.md) · [Verify the serving API](../module04/README.md#testing) |
+| Retry a request or validate a batch result | [Replay API](../module04/README.md#api-contract) · [Batch verification](../module06/README.md#verify-a-batch-output) |
+| Diagnose slow requests, failed jobs or stale training | [Logs, metrics and traces](operations/runbooks/runtime.md) · [Service and freshness budgets](operations/runbooks/reliability.md) |
+| Investigate drift or delayed labels | [Replay quality](operations/runbooks/replay-quality.md) · [Seasonal and segment results](../module05/README.md#replay-results) |
+| Check a batch image before publication | [Inventory, integration tests and approval](operations/runbooks/batch-release.md) |
+
+## Local Kubernetes platform
+
+| Task | Procedure |
+| --- | --- |
+| Start, verify or remove the cluster | [Platform runbook](operations/runbooks/local-platform.md) · [Capacity and measurements](experiments/platform-recovery.md#capacity-model) · [Calculator](../infrastructure/platform/capacity.py) |
+| Add a workload or change its contract | [Onboarding](operations/workload-onboarding.md) · [Conformance tests](../tests/test_workloads.py) · [Reader compatibility](operations/runbooks/yellow-batch.md#check-a-contract-migration) |
+| Investigate denied access or a rejected image | [Security checks and audit records](operations/runbooks/workload-security.md) · [Threat model](governance/threat-model.md) |
+| Deploy and verify a release | [Green API canary](operations/runbooks/green-rollout.md) · [Yellow batch replay](operations/runbooks/yellow-batch.md) |
+| Recover tracking data after a failure | [Restore drill](operations/runbooks/tracker-recovery.md) · [Recovery results](experiments/platform-recovery.md) · [Migration proposal](rfcs/001-tracker-recovery.md) |
 
 ## Implementation guides
+
+The six modules follow the original course. Shared logic lives in [`src/mlops_zoomcamp`](../src/mlops_zoomcamp). [CI scripts](../ci), [workload declarations](../workloads), [infrastructure](../infrastructure) and [cross-module tests](../tests) live at the repository root.
 
 | Module | What to run | Entry point |
 | --- | --- | --- |

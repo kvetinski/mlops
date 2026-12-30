@@ -1,16 +1,10 @@
-# Module 02 — Experiment Tracking and Model Management
+# Module 02 — Green Taxi experiments and model registry
 
 [Documentation](../docs/README.md) · [Training data contract](../docs/governance/data-contracts.md#green-taxi-training-data) · [Model lineage](../docs/architecture/data-flow.md)
 
-## Objective
-
-Build a reproducible machine learning experimentation workflow using MLflow, scikit-learn, and Hyperopt.
-
-Part of the [DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp).
+Tune a random forest to estimate Green Taxi trip duration in minutes. Use Hyperopt to search for parameters and MLflow to track trials and register the selected pipeline. Start with the [current evaluation](../docs/experiments/model-selection.md) or [run a study locally](#running-locally).
 
 ## Architecture
-
-The workflow consists of:
 
 1. Data preprocessing — convert raw taxi records into training, validation, and test matrices.
 2. Model training — fit a Random Forest regressor.
@@ -31,10 +25,6 @@ NYC Green Taxi trip records, 2023.
 | Testing    | March    |
 
 Historical replay uses a pickup–dropoff pair and final metered distance. The [pickup-time comparison](../docs/experiments/pickup-time-feature-comparison.md) measures how much error changes with only the pickup zone, weekday and hour.
-
-Target: trip duration in minutes.
-
-See [model selection and segment results](../docs/experiments/model-selection.md) for the current evaluation on the `green-v1` population.
 
 ## Original results before the `green-v1` filters
 

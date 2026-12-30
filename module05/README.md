@@ -1,14 +1,14 @@
-# Module 5 — Model monitoring for NYC Green Taxi
+# Module 05 — Green Taxi monitoring and replay quality
 
 [Documentation](../docs/README.md) · [Monitoring population](../docs/governance/data-contracts.md#monitoring-population) · [Data flow](../docs/architecture/data-flow.md#historical-monitoring)
 
-Reproducible, local monitoring of NYC Green Taxi trip data using **Evidently**, **PostgreSQL**, **Grafana**, and Docker Compose. Built as part of the DataTalksClub MLOps Zoomcamp 2025 and extended with feature-level drift diagnostics, idempotent database writes, and automated verification.
+Use historical Green Taxi trips to investigate two questions. [Replay monitoring](#replay-quality) checks how model error changes when labels arrive. The [data quality workflow](#setup-and-execution) measures drift with Evidently, PostgreSQL and Grafana and can run without a packaged model.
 
 > These checks use historical taxi files. Fare amount provides context for data quality and stays out of the model inputs. For API latency, traces and job completion, use the separate [runtime dashboard and live check](../docs/operations/runbooks/runtime.md).
 
 ## Replay quality
 
-Follow the [replay quality runbook](../docs/operations/runbooks/replay-quality.md) to run `make replay-monitoring`. The [Green scorer](src/replay.py) scores completed trips with the packaged pipeline. The [seasonal collector](src/seasonal.py) computes daily PSI in the monitoring environment. A separate [Grafana dashboard](dashboards/green_replay_v1.json) reads the [versioned PostgreSQL schema](sql/replay_v1.sql). `make live-replay` checks existing measurements without changing them.
+Follow the [replay quality runbook](../docs/operations/runbooks/replay-quality.md) to run `make replay-monitoring`. The [Green scorer](src/replay.py) scores completed trips with the packaged pipeline. The [seasonal collector](src/seasonal.py) computes the daily population stability index (PSI) in the monitoring environment. A separate [Grafana dashboard](dashboards/green_replay_v1.json) reads the [versioned PostgreSQL schema](sql/replay_v1.sql). `make live-replay` checks existing measurements without changing them.
 
 To compare two releases on identical trips, use the [segment comparison](../docs/operations/runbooks/reliability.md#compare-two-models). The [incident drill](../docs/operations/incidents/unseen-route-regression.md) demonstrates a regression that an overall score hides.
 
@@ -32,31 +32,9 @@ The same 57,447 March 2024 pickup records produced different numbers of drift fl
 
 Both locations crossed the full January threshold on all ten weekend days. Overall RMSE exceeded the March 2023 weekend reference on **four** of them. Pooling all weekend rides, overall RMSE fell from 4.6831 to 4.6441 minutes, while unseen-route RMSE rose from 8.0896 to 8.2418. Check the error and sample size for each segment before acting on a drift flag. These are descriptive comparisons of historical trips with a legacy model. A newly packaged model can yield different results.
 
-## Architecture
+## Historical data quality
 
-The original course workflow below remains available independently of the model package.
-
-```text
-Jan 2023 Green Taxi parquet ─> prepare_data.py ─> reference.parquet ───┐
-                                                                        │
-Mar 2024 Green Taxi parquet ─> prepare_data.py ─> current.parquet ──────┤
-                                                                        ├─> monitor.py
-                                                                        │   Evidently HTML + JSON
-                                                                        │
-                                                                        ├─> collect_drift.py
-                                                                        │   daily PSI by feature
-                                                                        │
-                                                                        └─> collect_metrics.py
-                                                                            daily quality metrics
-                                                                                   │
-                                                                                   v
-                                                                              PostgreSQL
-                                                                                   │
-                                                                                   v
-                                                                           Grafana dashboard
-```
-
-Daily collection is a batch replay over March 2024, not a continuously scheduled or streaming system.
+[Prepare](src/prepare_data.py) the reference and current files, then [generate an Evidently report](src/monitor.py). The [drift](src/collect_drift.py) and [quality](src/collect_metrics.py) collectors replay March 2024 one day at a time into PostgreSQL. The [Grafana dashboard](dashboards/green_taxi_monitoring.json) reads the stored measurements.
 
 ## Datasets and baseline
 
@@ -70,38 +48,12 @@ Ten raw-file trips have pickup dates outside March (seven in February 2024, two 
 
 The aggregate report uses Evidently’s default drift methods. The daily collector uses PSI for pickup and drop-off IDs (categorical), trip distance and fare amount (numerical). A PSI of **0.2** flags a feature for investigation. Measuring accuracy requires observed trip durations. The project also tracks negative fares and trips over 100 miles as data-quality indicators.
 
-## Course workflow files
-
-```text
-module05/
-├── README.md
-├── compose.yaml
-├── config/
-│   ├── grafana_datasources.yaml
-│   └── grafana_dashboards.yaml
-├── dashboards/
-│   └── green_taxi_monitoring.json
-├── src/
-│   ├── prepare_data.py
-│   ├── monitor.py
-│   ├── collect_metrics.py
-│   ├── collect_drift.py
-│   ├── check_runtime.py
-│   └── check_monitoring.py
-├── tests/
-│   ├── test_drift.py
-│   └── test_monitoring_checks.py
-├── run_checks.sh
-├── data/                 # local inputs and prepared datasets
-└── reports/              # archived HTML and JSON from the original run
-```
-
 ## Setup and execution
 
-**Prerequisites:** Python 3.12, Docker with Compose, and the existing Jan 2023 Green Taxi parquet from Module 2.
+Use Python 3.12, Docker with Compose and the [January 2023 Green Taxi file](../module02/README.md#running-locally).
 
-1. Place March 2024 Green Taxi parquet at `module05/data/green_tripdata_2024-03.parquet` (available from the NYC TLC public trip-data source). The January 2023 file is `module02/data/green_tripdata_2023-01.parquet`.
-2. From the repository root, prepare the isolated monitoring environment. The lock pins Evidently 0.7.23. New reports go into the ignored `module05/reports/local/` directory to preserve the original snapshots.
+1. Place the [March 2024 Green Taxi file](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) at `module05/data/green_tripdata_2024-03.parquet`. The January 2023 file is `module02/data/green_tripdata_2023-01.parquet`.
+2. From the repository root, prepare the isolated monitoring environment. The lock pins Evidently 0.7.23. New reports go into the ignored `module05/reports/local/` directory to preserve the original [HTML](reports/data_drift.html) and [JSON](reports/data_drift.json) snapshots.
 
 ```bash
 make setup-monitoring

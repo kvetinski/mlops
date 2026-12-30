@@ -11,7 +11,7 @@ make setup
 UV_OFFLINE=1 make check
 ```
 
-The [repository workflow](.github/workflows/checks.yml) runs the same commands. `make check` verifies the lock, installed dependencies, Ruff lint and formatting, strict typing of [shared code](src/mlops_zoomcamp), and tests for the six modules. Unit tests use fixtures and run without a model download or a live server. `make test` runs just the test suites after syncing.
+The [repository workflow](.github/workflows/checks.yml) runs the same commands. `make check` verifies the lock, installed dependencies, Ruff lint and formatting, strict typing of [shared code](src/mlops_zoomcamp), and the repository and module test suites. Unit tests use fixtures and run without a model download or a live server. `make test` runs just the test suites after syncing.
 
 ## Choose a working environment
 
@@ -41,24 +41,21 @@ Follow the [onboarding guide](docs/operations/workload-onboarding.md) to add a r
 
 ## Live checks
 
-Start the relevant services first. The [Makefile](Makefile) keeps these checks separate from the offline suites.
+Choose the check that matches your change. The [Makefile](Makefile) keeps these separate from the offline suites. For a self-contained example, [rehearse a model rollback](README.md#try-a-model-rollback) with synthetic data.
+
+### Data, training and inference
 
 | Command | Prerequisites and effects |
 | --- | --- |
 | `make compare-features` | [Three Green files](module02/README.md#running-locally). Writes a local JSON report. Requires no server. |
-| `make platform-up` | [Linux amd64 and local Docker](docs/operations/runbooks/local-platform.md). Downloads pinned clients, starts a private kind lab and pushes six images to its local registry. |
-| `make platform-verify` | Checks deployment health, the dashboard queries, the prior verification run and a new MLflow artifact in PostgreSQL and MinIO. |
-| `make test-canary` | Helm and Docker. Runs the rendered canary query against synthetic Prometheus series without a cluster. |
-| `make green-up` | [Green rollout prerequisites](docs/operations/runbooks/green-rollout.md). Starts the platform, installs controllers and deploys a synthetic Green API. |
-| `make yellow-migration` | Git history including `058a35d`, Helm, jq and the pinned course model. [Compare old and new readers](docs/operations/runbooks/yellow-batch.md#check-a-contract-migration) without a cluster. |
-| `make yellow-check` | Requires `green-up`. [Deploy the suspended Yellow CronJob](docs/operations/runbooks/yellow-batch.md), score a synthetic partition, retry, reject a wrong model and verify the retained result. |
-| `make security-check` | Requires `green-up`. [Checks access and image approvals](docs/operations/runbooks/workload-security.md) with namespace permission checks, server dry runs and temporary Pods and a Secret. |
-| `make green-drill` | Requires `green-up`. Intentionally sends failing predictions to a canary and checks automatic recovery before reconciling Git. Use only in the disposable lab. |
-| `make recovery-drill` | Requires `green-up` and `platform-verify`. [Recovery exercise](docs/operations/runbooks/tracker-recovery.md) for an idle, synthetic lab. Stops MLflow and MinIO at different times, restores into a temporary namespace and retains a private snapshot on the host. |
-| `make green-scale` | Requires `green-up`. Generates prediction load and verifies autoscaling in both directions. |
-| `make platform-down` | Deletes the lab cluster, its volumes, generated credentials and the local registry. Cached clients and Docker images remain. |
 | `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |
 | `make live-api` | [Packaged service](module04/README.md#testing) on loopback port 8001 or `TAXI_API_URL`. Set `TAXI_EXPECTED_MINUTES` from the selected model's direct prediction. |
+| `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
+
+### Monitoring and incident response
+
+| Command | Prerequisites and effects |
+| --- | --- |
 | `make live-monitoring` | [Populated PostgreSQL tables](module05/README.md#tests-and-verification) and `MONITORING_DATABASE_URL`. Performs a read-only check. |
 | `make replay-monitoring` | [Green package, three raw files and PostgreSQL](docs/operations/runbooks/replay-quality.md). Scores both March files, joins labels, stores seasonal drift and checks the results. |
 | `make live-replay` | Reconciles the stored replay and drift counts against the same files in a read-only transaction. Set `REPLAY_RUN_ID` when several models share the files. |
@@ -66,7 +63,27 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make test-alerts` | Docker runs the [Prometheus rule tests](infrastructure/observability/objectives.test.yml) without starting the monitoring stack. |
 | `make incident-drill` | Runs a [synthetic rollback](docs/operations/runbooks/reliability.md#rehearse-recovery) with a temporary MLflow registry and loopback API. Keeps logs in `build/incident.*/`. |
 | `make live-observability` | [Local telemetry services and API](docs/operations/runbooks/runtime.md#start-the-local-lab) with a release ID. Traces a prediction and an intentional batch failure, then checks the dashboard queries. |
-| `make live-batch` | [LocalStack](module06/README.md#localstack-s3-integration) on loopback. Verifies or retrieves the model, writes an S3 fixture and scores it. |
+
+### Workload checks without a cluster
+
+| Command | Prerequisites and effects |
+| --- | --- |
+| `make test-canary` | Helm and Docker. Runs the rendered canary query against synthetic Prometheus series without a cluster. |
+| `make yellow-migration` | Git history including `058a35d`, Helm, jq and the pinned course model. [Compare old and new readers](docs/operations/runbooks/yellow-batch.md#check-a-contract-migration) without a cluster. |
+
+### Disposable Kubernetes lab
+
+| Command | Prerequisites and effects |
+| --- | --- |
+| `make platform-up` | [Linux amd64 and local Docker](docs/operations/runbooks/local-platform.md). Downloads pinned clients, starts a private kind lab and pushes six images to its local registry. |
+| `make platform-verify` | Checks deployment health, the dashboard queries, the prior verification run and a new MLflow artifact in PostgreSQL and MinIO. |
+| `make green-up` | [Green rollout prerequisites](docs/operations/runbooks/green-rollout.md). Starts the platform, installs controllers and deploys a synthetic Green API. |
+| `make security-check` | Requires `green-up`. [Checks access and image approvals](docs/operations/runbooks/workload-security.md) with namespace permission checks, server dry runs and temporary Pods and a Secret. |
+| `make green-drill` | Requires `green-up`. Intentionally sends failing predictions to a canary and checks automatic recovery before reconciling Git. Use only in the disposable lab. |
+| `make green-scale` | Requires `green-up`. Generates prediction load and verifies autoscaling in both directions. |
+| `make yellow-check` | Requires `green-up`. [Deploy the suspended Yellow CronJob](docs/operations/runbooks/yellow-batch.md), score a synthetic partition, retry, reject a wrong model and verify the retained result. |
+| `make recovery-drill` | Requires `green-up` and `platform-verify`. [Recovery exercise](docs/operations/runbooks/tracker-recovery.md) for an idle, synthetic lab. Stops MLflow and MinIO at different times, restores into a temporary namespace and retains a private snapshot on the host. |
+| `make platform-down` | Deletes the lab cluster, its volumes, generated credentials and the local registry. Cached clients and Docker images remain. |
 
 ## Test the delivery workflow
 

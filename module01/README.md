@@ -1,8 +1,8 @@
-# Module 01 — NYC Taxi Duration Prediction
+# Module 01 — Yellow Taxi baseline
 
 [Documentation](../docs/README.md) · [Data flow](../docs/architecture/data-flow.md#yellow-taxi-batch) · [Notebook environments](../CONTRIBUTING.md#choose-a-working-environment)
 
-**Objective:** Predict taxi trip duration from pickup and dropoff locations using a linear regression model.
+Fit a linear regression in the [exploration notebook](notebooks/01_exploration.ipynb) and evaluate it on the following month. This model uses the observed pickup and drop-off zones. The [Yellow Taxi batch job](../module06/README.md#prerequisites) uses a separate pretrained model.
 
 ## Dataset
 
@@ -20,7 +20,7 @@
 5. Train a sparse-feature linear regression model with scikit-learn.
 6. Evaluate on a separate month's data without refitting the vectorizer.
 
-The notebook uses [shared duration and location helpers](../src/mlops_zoomcamp/trips.py). This baseline assumes the observed drop-off zone is available. The [Green Taxi comparison](../docs/experiments/pickup-time-feature-comparison.md) explores what can be estimated when the meter starts.
+The notebook uses [shared duration and location helpers](../src/mlops_zoomcamp/trips.py). The [Green Taxi comparison](../docs/experiments/pickup-time-feature-comparison.md) explores what can be estimated when the meter starts.
 
 ## Results
 
@@ -37,7 +37,7 @@ Validation RMSE is approximately 2.13% higher than training RMSE, indicating rel
 
 The model uses only pickup and dropoff locations. It does not account for traffic, departure time, route characteristics, or location-pair interactions.
 
-## Reproduce Locally
+## Reproduce locally
 
 Run from the repository root with Python 3.12 and Make.
 
@@ -55,6 +55,4 @@ curl -fL -o module01/data/yellow_tripdata_2023-02.parquet \
 .venvs/notebook-green/bin/jupyter lab --notebook-dir=module01/notebooks
 ```
 
-Open `01_exploration.ipynb` and execute all cells.
-
-The raw datasets are excluded from Git. This notebook fits its own model. The batch job uses a [separate pretrained artifact](../module06/README.md#prerequisites).
+Open `01_exploration.ipynb` and execute all cells. The raw datasets are excluded from Git.

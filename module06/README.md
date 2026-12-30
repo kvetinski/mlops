@@ -1,66 +1,19 @@
-# Module 6 — Engineering Best Practices
+# Module 06 — Yellow Taxi batch scoring and delivery
 
 [Documentation](../docs/README.md) · [Batch contract](../docs/governance/data-contracts.md#yellow-taxi-batch) · [Runtime decision](../docs/decisions/002-environment-isolation.md)
 
-**Project:** DataTalksClub MLOps Zoomcamp 2025 — NYC Yellow Taxi Duration Prediction  
-**Scope:** Unit testing, regression testing, S3 integration, code quality, pre-commit, GitHub Actions, Docker packaging, and Terraform with a **local** S3 emulator.
+Score a month of Yellow Taxi trips with the pretrained model from the [Module 4 exercise](../module04/README.md#yellow-taxi-batch-exercise). Both local CLIs use the [same scorer](../src/mlops_zoomcamp/yellow_batch.py) and batch environment. The Module 4 homework image ships a different model.
 
-This module scores Yellow Taxi data with the pretrained model from the [Module 4 exercise](../module04/README.md#yellow-taxi-batch-exercise). Both local CLIs use the [same scorer](../src/mlops_zoomcamp/yellow_batch.py) and batch dependency group. The separate homework base image ships its own model.
-
-## Architecture
-
-```text
-                         GitHub Actions
-                   lint / tests / integration
-                              |
-                    Terraform (local only)
-                              |
-       Parquet fixtures -> LocalStack S3 bucket
-                              |
-                     batch.py (Python)
-                  prepare -> encode -> predict
-                              |
-                Parquet + manifest to LocalStack S3
-                              |
-                     integration assertions
-```
-
-Offline tests exercise feature transformations and real Parquet files with a tiny estimator. The [integration test](homework/integration_test.py) uploads populated and empty fixtures to S3, executes the scorer and verifies both outputs. Terraform provisions a disposable LocalStack bucket for the CI integration job. The Docker image packages the same batch scorer with the verified course model and locked runtime dependencies.
-
-## Repository structure
-
-```text
-module06/
-├── README.md                         # This is the only README for Module 6
-├── Makefile                          # Local development commands
-├── .pre-commit-config.yaml           # Git hooks
-├── Dockerfile.batch                  # Reproducible batch image
-├── homework/
-│   ├── batch.py                      # Refactored batch scorer
-│   ├── integration_test.py           # End-to-end S3 test
-│   ├── compose.localstack.yaml       # LocalStack S3 emulator
-│   ├── model.sha256                  # Pinned course model digest
-│   └── tests/                        # Unit tests
-├── scripts/
-│   ├── fetch_model.sh                # Download and verify the pinned binary
-│   ├── build_image.sh                # Minimal Docker build context
-│   └── verify_local.sh               # Final local verification
-└── terraform/
-    ├── versions.tf
-    ├── main.tf
-    ├── variables.tf
-    └── .terraform.lock.hcl            # Provider selections
-
-.github/workflows/module06-ci.yml    # CI and optional GHCR release
-```
-
-The workflow calls [the shared checks](../.github/workflows/checks.yml) and [the batch test script](../ci/test_batch.sh) from the repository root.
-
-The [Yellow workload](../workloads/yellow.json) runs the same scorer in the optional [Kubernetes lab](../docs/operations/runbooks/yellow-batch.md). Use `make yellow-migration` to test reader compatibility locally or `make yellow-check` after `make green-up` to test the deployed image. The lab passes `--data-dir /data` to select `/data/in/YYYY-MM.parquet` and `/data/out/YYYY-MM.parquet`. This option takes precedence over the input and output pattern variables.
+| Goal | Start here |
+| --- | --- |
+| Score and verify a local partition | [Prerequisites](#prerequisites) · [March regression](#quality-and-regression-testing) · [Output checks](#verify-a-batch-output) |
+| Exercise S3 reads and writes | [LocalStack setup](#localstack-s3-integration) · [Integration test](homework/integration_test.py) · [Terraform configuration](terraform/main.tf) |
+| Build and release the image | [Container packaging](#container-packaging) · [CI checks](../ci/test_batch.sh) · [Release runbook](../docs/operations/runbooks/batch-release.md) |
+| Run the batch job alongside Green | [Workload declaration](../workloads/yellow.json) · [Kubernetes drill](../docs/operations/runbooks/yellow-batch.md) · [Compatibility check](../docs/operations/runbooks/yellow-batch.md#check-a-contract-migration) |
 
 ## Prerequisites
 
-Use Linux, GNU Make and Python 3.12 with `venv`. Docker with Compose is needed for the S3 emulator and image. Install Terraform CLI 1.6 or newer for the infrastructure exercise. Run commands from the repository root.
+Use Linux, GNU Make and Python 3.12 with `venv`. Docker with Compose is needed for the S3 emulator and image. The infrastructure exercise requires [Terraform 1.6 or later in the 1.x series](terraform/versions.tf). Run commands from the repository root.
 
 ```bash
 make setup-batch
@@ -88,7 +41,7 @@ Two local runs over March 2023 at the same output path produced byte-identical P
 | Mean minutes                 |         14.2039 |
 | Std. dev. minutes            |          6.2475 |
 
-To repeat the large March run, ensure `module04/homework/data/yellow_tripdata_2023-03.parquet` exists, then run the scorer and verifier.
+To repeat the March run, [download the input file](../module04/README.md#yellow-taxi-batch-exercise) to `module04/homework/data/yellow_tripdata_2023-03.parquet`, then run the [scorer](homework/batch.py) and verifier.
 
 ```bash
 .venvs/batch/bin/python module06/homework/batch.py 2023 3
@@ -97,7 +50,7 @@ To repeat the large March run, ensure `module04/homework/data/yellow_tripdata_20
 
 ## Verify a batch output
 
-The scorer writes `module06/homework/output/yellow_tripdata_2023-03_predictions.parquet` followed by `yellow_tripdata_2023-03_predictions.parquet.manifest.json`. The same suffix applies to S3 keys. The [manifest](../docs/architecture/data-flow.md#yellow-taxi-batch) records what was scored, the model and runtime used, exclusions, output hash and summary statistics.
+For the local March example, the scorer writes `module06/homework/output/yellow_tripdata_2023-03_predictions.parquet` followed by `yellow_tripdata_2023-03_predictions.parquet.manifest.json`. The same suffix applies to S3 keys. The [manifest](../docs/architecture/data-flow.md#yellow-taxi-batch) records what was scored, the model and runtime used, exclusions, output hash and summary statistics.
 
 Use `--verify` with the same partition and output path. It reads the manifest and Parquet without loading the original data or model. It checks that provenance fields are present and hashes are well formed. It also checks the partition, output path, bytes, SHA-256, [schema](../docs/governance/data-contracts.md#yellow-taxi-batch), row counts, unique partition-prefixed IDs, finite predictions and summary statistics. A successful check establishes internal consistency. Compare the recorded input and model hashes against the intended sources to establish which run you have.
 
@@ -108,6 +61,8 @@ Use `--verify` with the same partition and output path. It reads the manifest an
 | Missing manifest or a mismatch after interruption | Stop consumption. Check that no writer is active, rerun scoring for the intended partition and verify again. |
 
 **Use one writer per output path.** Each local file is replaced atomically. S3 uses two object writes. The Parquet and manifest can become visible at different times on either backend. Use distinct destinations to retain multiple runs. The scorer reads one partition into memory.
+
+The optional [Kubernetes drill](../docs/operations/runbooks/yellow-batch.md) passes `--data-dir /data` to select `/data/in/YYYY-MM.parquet` and `/data/out/YYYY-MM.parquet`. This option takes precedence over the input and output pattern variables.
 
 ## LocalStack S3 integration
 
@@ -134,7 +89,7 @@ Both the Python CLI and the Module 6 image passed the populated January and empt
 
 The January fixture retains two rows with durations within 1–60 minutes. The February check also compares the empty output schema to January’s. Set `INPUT_FILE_PATTERN`, `OUTPUT_FILE_PATTERN` and `S3_ENDPOINT_URL` for S3-compatible paths. For standalone scoring, keep the endpoint explicit to avoid using the AWS SDK defaults.
 
-## Terraform — Infrastructure as Code
+## Terraform for LocalStack
 
 Terraform provisions one disposable **LocalStack-only** S3 bucket. The AWS provider is configured with fake credentials, region `us-east-1`, an explicit loopback S3 endpoint and credential/metadata validation disabled. **Never use this configuration against a real AWS account.**
 
@@ -164,8 +119,6 @@ make -f module06/Makefile tf-destroy
 docker compose -f module06/homework/compose.localstack.yaml down
 ```
 
-**Caveat:** The Terraform example provisions an S3 bucket for integration testing, not real AWS Kinesis/Lambda/ECR infrastructure. The latter requires AWS credentials, deployment decisions, and production security design beyond a free local course implementation.
-
 ## Container packaging
 
 The build script creates a minimal temporary Docker context containing `batch.py`, the shared scoring, trip and telemetry modules, the root project manifest and lock, and the checksummed course model. It avoids sending the repository's large datasets to the Docker daemon.
@@ -187,7 +140,7 @@ DOCKER_BUILD_NETWORK=host bash module06/scripts/build_image.sh
 
 The container uses Python 3.12, a non-root user, and the locked runtime dependencies. The CLI accepts a year and a month; point input and output paths to mounted directories or S3 when running actual batch predictions.
 
-## CI/CD — GitHub Actions
+## Delivery with GitHub Actions
 
 The [delivery workflow](../.github/workflows/module06-ci.yml) runs the [shared offline and API checks](../.github/workflows/checks.yml) alongside the batch job. The batch job tests a single image by its Docker ID, scans its exported archive with Syft and compares the installed Python environment with `uv.lock`. A change to the image, inventory or integration results blocks promotion.
 
@@ -201,6 +154,6 @@ Start LocalStack and install Terraform first. This command applies Terraform to 
 bash module06/scripts/verify_local.sh
 ```
 
-This runs lint, format check, unit tests, Terraform validation, Terraform apply, LocalStack integration, Docker build and containerized S3 scoring. It intentionally leaves the local S3 emulator and Terraform state available for examination. It does **not** commit or push anything.
+This runs lint, format check, unit tests, Terraform validation, Terraform apply, LocalStack integration, Docker build and containerized S3 scoring. It intentionally leaves the local S3 emulator and Terraform state available for examination.
 
-2025 assignment: https://github.com/DataTalksClub/mlops-zoomcamp/blob/main/cohorts/2025/06-best-practices/homework.md
+[Original Zoomcamp assignment](https://github.com/DataTalksClub/mlops-zoomcamp/blob/main/cohorts/2025/06-best-practices/homework.md)
