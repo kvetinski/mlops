@@ -91,5 +91,10 @@ delivery() {
         drill) with_client drill ;;
         scale) with_client scale_check ;;
         security) source "$delivery_dir/security.sh"; with_client security_check ;;
+        recovery) with_client recovery_check ;;
     esac
+}
+
+recovery_check() {
+    .venvs/green/bin/python "$base/recovery.py" "$report"
 }

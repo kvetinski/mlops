@@ -66,6 +66,8 @@ The generated service passwords are stored in namespace-local Secrets. The check
 
 ## Size and operating limits
 
+Use the [capacity model](../../experiments/platform-recovery.md#capacity-model) to budget for Green, Yellow and a second set of tracking volumes during a restore. The [recovery exercise](tracker-recovery.md) adds an isolated restore and a measured dependency outage to the manual service checks below.
+
 Allow **4 CPU cores, 6 GiB of available memory and 12 GiB of free disk** as a starting estimate. Leave additional room for your other workloads and data. The six service containers request a combined 675 millicores and 1,184 MiB of memory. The temporary verifier requests another 100 millicores and 256 MiB. These figures exclude the Kubernetes control plane and image builds.
 
 | Local measurement | Result |
@@ -117,4 +119,4 @@ build/platform/bin/kubectl --kubeconfig build/platform/kubeconfig -n taxi-platfo
 make platform-down
 ```
 
-The command checks ownership, removes the dedicated node, registry container and lab network, and clears the generated kubeconfig, private image signing key and active run pointer. Repeating it after teardown is safe. Cached client binaries, the last verification log, public audit evidence, Docker images and build layers remain.
+The command checks ownership, removes the dedicated node, registry container and lab network, and clears the generated kubeconfig, private image signing key and active run pointer. Repeating it after teardown is safe. Cached client binaries, the last verification log, public audit evidence, private recovery snapshots, Docker images and build layers remain.

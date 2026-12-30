@@ -12,7 +12,8 @@ import boto3
 import psycopg
 from mlflow import MlflowClient
 
-TRACKING = "http://mlflow.taxi-platform.svc:5000"
+# Resolve all three services inside the caller's namespace, including a restore.
+TRACKING = "http://mlflow:5000"
 GRAFANA = "http://grafana.taxi-observability.svc:3000"
 PROMETHEUS = "http://prometheus.taxi-observability.svc:9090"
 SERVICES = {"grafana", "minio", "mlflow", "postgres"}
@@ -85,10 +86,9 @@ def verify_artifact(client, run):
     print(f"Verified run {run_id} in PostgreSQL, MinIO and MLflow")
 
 
-def main():
-    verify_monitoring()
+def check_tracking(previous):
     client = MlflowClient(tracking_uri=TRACKING)
-    if previous := os.getenv("PREVIOUS_RUN"):
+    if previous:
         verify_artifact(client, client.get_run(previous))
     name = "taxi-platform-check"
     experiment = client.get_experiment_by_name(name)
@@ -101,8 +101,9 @@ def main():
         raise
     client.set_terminated(run_id)
     verify_artifact(client, client.get_run(run_id))
-    Path("/dev/termination-log").write_text(run_id)
+    return run_id
 
 
 if __name__ == "__main__":
-    main()
+    verify_monitoring()
+    Path("/dev/termination-log").write_text(check_tracking(os.getenv("PREVIOUS_RUN")))

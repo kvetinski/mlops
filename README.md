@@ -52,6 +52,7 @@ To reproduce the pickup experiment, download the [three Green Taxi files](module
 ## Engineering decisions and operating limits
 
 - [Run the local Kubernetes platform](docs/operations/runbooks/local-platform.md). Start a single-node kind cluster, verify MLflow metadata and artifacts, inspect service probes in Grafana and tear down the lab. The existing module commands still work independently.
+- [Rehearse tracker recovery](docs/operations/runbooks/tracker-recovery.md). Restore a coordinated database and artifact backup into fresh volumes, interrupt storage and check Green predictions. Review the [measurements and capacity model](docs/experiments/platform-recovery.md) and [migration proposal](docs/rfcs/001-tracker-recovery.md).
 - [Onboard an API or scheduled job](docs/operations/workload-onboarding.md). Validate a versioned release, render the Helm chart and check ownership, model identity, resources and delivery policy before deployment.
 - [Run Yellow Taxi alongside Green](docs/operations/runbooks/yellow-batch.md). Reprocess a partition on a persistent volume, reject a mismatched model and check compatibility with the previous reader.
 - [Verify workload access](docs/operations/runbooks/workload-security.md). Test signed image admission, permissions and network isolation. Review the [threat model](docs/governance/threat-model.md), [Green data card](docs/governance/green-data-card.md) and [model card](docs/governance/green-model-card.md).

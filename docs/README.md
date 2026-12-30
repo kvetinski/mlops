@@ -21,6 +21,8 @@
 | Run an inclusive backfill or schedule a rolling window | [Backfill](../module03/README.md#backfill-a-range) · [Scheduling](../module03/README.md#schedule-monthly-training) |
 | Diagnose a failed run or a missing registry version | [Pipeline failure runbook](operations/runbooks/pipeline-failure.md) |
 | Bootstrap, size or tear down the local Kubernetes platform | [Platform runbook](operations/runbooks/local-platform.md) · [Cluster boundaries](architecture/overview.md#local-kubernetes-platform) |
+| Recover tracking data and test dependency loss | [Tracker recovery runbook](operations/runbooks/tracker-recovery.md) · [RFC 001 · Migration and deprecation](rfcs/001-tracker-recovery.md) |
+| Compare recovery targets, release timings and capacity | [Platform measurements](experiments/platform-recovery.md) · [Capacity calculator](../infrastructure/platform/capacity.py) |
 | Add an API or scheduled job and check its release policy | [Workload onboarding](operations/workload-onboarding.md) · [Conformance tests](../tests/test_workloads.py) |
 | Run a Yellow Taxi Job or check reader compatibility | [Yellow batch runbook](operations/runbooks/yellow-batch.md) · [Migration drill](operations/runbooks/yellow-batch.md#check-a-contract-migration) |
 | Promote an API revision or verify recovery after a failed canary | [Green rollout runbook](operations/runbooks/green-rollout.md) |

@@ -87,7 +87,10 @@ publish_release() (
     image_policy published "$dest/release.json" "$commit"
     echo "Release $release at $commit"
     if [[ -n "${report:-}" ]]; then
-        jq -c --arg commit "$commit" '. + {commit:$commit}' "$dest/release.json" >> "$report/releases.jsonl"
+        local committed
+        committed=$(kube -n argocd exec deploy/releases -- git --git-dir=/repo/green.git show -s --format=%ct "$commit")
+        jq -c --arg commit "$commit" --argjson committed "$committed" \
+            '. + {commit:$commit, committedAt:$committed}' "$dest/release.json" >> "$report/releases.jsonl"
     fi
     kube apply -f "$delivery_dir/application.yaml"
     kube -n argocd annotate application green argocd.argoproj.io/refresh=hard --overwrite

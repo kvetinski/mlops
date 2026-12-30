@@ -31,6 +31,8 @@ Only the chart and release values enter the in-cluster [Git repository](../../..
 make green-drill
 ```
 
+After both paths pass, inspect `metrics.json` in the printed evidence directory. The [calculator](../../../infrastructure/delivery/measure.py) compares the release repository commit time with verified prediction timestamps and the controller's analysis completion time. The [experiment](../../experiments/platform-recovery.md#release-timing) defines the two candidate attempts and the separate repair commit. It assumes the lab clocks agree to one second.
+
 Expect the initial deployment to establish two ready pods. The drill exercises both branches of the [inline analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/).
 
 | Phase | Required evidence |

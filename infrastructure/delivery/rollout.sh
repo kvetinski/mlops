@@ -59,6 +59,7 @@ check_routes() {
         ($ready|length)>=2 and ($ready-$good)==[]' "$report/$file-routes.json" >/dev/null ||
         fail "Green has unexpected ready endpoints"
     traffic green 100 200 "$file"
+    date +%s > "$report/$file.verified"
 }
 
 candidate() {
@@ -186,5 +187,6 @@ drill() {
     healthy
     check_routes "$stable" reconciled
     revoke_drill_image "bad-$id"
+    python3.12 "$delivery_dir/measure.py" "$report" | tee "$report/metrics.json"
     echo "Promoted $stable, rejected $candidate_hash and verified recovery before and after Git reconciliation"
 }

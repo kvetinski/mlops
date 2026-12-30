@@ -59,6 +59,8 @@ flowchart LR
 
 MLflow proxies artifact transfers so a client using the tracking URI can upload and retrieve artifacts without MinIO credentials. The verification Job also checks database rows and object bytes independently. The two stateful services have separate persistent volumes and use single replicas with replacement updates. Deleting the node destroys both volumes. Dashboard configuration comes from Git and metrics history is temporary.
 
+The [recovery drill](../operations/runbooks/tracker-recovery.md) pauses the tracker, copies synthetic state to the host and restores PostgreSQL, MinIO and MLflow on new claims in a temporary namespace. The verifier uses short Service names so the same checks run against each copy. [RFC 001](../rfcs/001-tracker-recovery.md) describes the remaining work for a shared deployment.
+
 The optional [Green rollout](../operations/runbooks/green-rollout.md) runs in `taxi-green` and the [Yellow batch workload](../operations/runbooks/yellow-batch.md) in `taxi-yellow`. Both use the same [workload controls](../../infrastructure/platform/policy/workload.yaml). Each has a read-only observer, a runtime account without a mounted token, a quota and default-deny networking with exceptions for DNS, probes and monitoring. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. The [threat model](../governance/threat-model.md) explains the trust placed in the developer, node and controllers.
 
 ### Workload contract

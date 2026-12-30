@@ -54,6 +54,7 @@ Start the relevant services first. The [Makefile](Makefile) keeps these checks s
 | `make yellow-check` | Requires `green-up`. [Deploy the suspended Yellow CronJob](docs/operations/runbooks/yellow-batch.md), score a synthetic partition, retry, reject a wrong model and verify the retained result. |
 | `make security-check` | Requires `green-up`. [Checks access and image approvals](docs/operations/runbooks/workload-security.md) with namespace permission checks, server dry runs and temporary Pods and a Secret. |
 | `make green-drill` | Requires `green-up`. Intentionally sends failing predictions to a canary and checks automatic recovery before reconciling Git. Use only in the disposable lab. |
+| `make recovery-drill` | Requires `green-up` and `platform-verify`. [Recovery exercise](docs/operations/runbooks/tracker-recovery.md) for an idle, synthetic lab. Stops MLflow and MinIO at different times, restores into a temporary namespace and retains a private snapshot on the host. |
 | `make green-scale` | Requires `green-up`. Generates prediction load and verifies autoscaling in both directions. |
 | `make platform-down` | Deletes the lab cluster, its volumes, generated credentials and the local registry. Cached clients and Docker images remain. |
 | `make live-pipeline` | [Prefect and MLflow](module03/README.md#first-time-local-setup) with an existing pipeline run. Inspects the latest run without training or registration. |

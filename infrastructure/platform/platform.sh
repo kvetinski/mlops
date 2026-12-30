@@ -103,11 +103,11 @@ case "${1:-}" in
         wait_for_services
         ;;
     verify) attach_cluster; verify_platform ;;
-    controllers|green|drill|scale|security)
+    controllers|green|drill|scale|security|recovery)
         attach_cluster
         source "$root/infrastructure/delivery/delivery.sh"
         delivery "$1"
         ;;
     down) delete_cluster ;;
-    *) fail 'Expected up, verify, controllers, green, drill, scale, security or down' ;;
+    *) fail 'Expected up, verify, controllers, green, drill, scale, security, recovery or down' ;;
 esac
