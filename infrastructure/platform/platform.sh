@@ -92,6 +92,10 @@ case "${1:-}" in
         cp -r "$base/manifests" "$overlay/manifests"
         kubectl kustomize "$overlay" > "$state/platform.yaml"
         kube apply -f "$base/manifests/namespaces.yaml"
+        for ns in taxi-green taxi-yellow; do
+            kube -n "$ns" apply -f "$base/policy/workload.yaml"
+        done
+        kube apply -f "$base/policy/images.yaml"
         ensure_secret taxi-platform database
         ensure_secret taxi-platform objects
         ensure_secret taxi-observability grafana-admin
@@ -99,11 +103,11 @@ case "${1:-}" in
         wait_for_services
         ;;
     verify) attach_cluster; verify_platform ;;
-    controllers|green|drill|scale)
+    controllers|green|drill|scale|security)
         attach_cluster
         source "$root/infrastructure/delivery/delivery.sh"
         delivery "$1"
         ;;
     down) delete_cluster ;;
-    *) fail 'Expected up, verify, controllers, green, drill, scale or down' ;;
+    *) fail 'Expected up, verify, controllers, green, drill, scale, security or down' ;;
 esac

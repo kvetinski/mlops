@@ -1,0 +1,50 @@
+# Only the platform publisher writes grants. Keep grants across idempotent applies.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: approved-images
+  namespace: taxi-platform
+data:
+  initialized: "true"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: signed-images.taxi.local
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {taxi.local/role: workload}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : []) +
+        (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+  validations:
+    - expression: >-
+        variables.images.all(image,
+          image.matches('^[^@]+@sha256:[a-f0-9]{64}$') &&
+          params.data.exists(key, params.data[key] == request.namespace + '/' + image))
+      message: Image lacks a verified platform signature for this namespace
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: signed-images.taxi.local
+spec:
+  policyName: signed-images.taxi.local
+  paramRef:
+    name: approved-images
+    namespace: taxi-platform
+    parameterNotFoundAction: Deny
+  validationActions: [Deny, Audit]

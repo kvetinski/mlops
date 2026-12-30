@@ -92,5 +92,6 @@ delete_cluster() {
         docker network rm "$cluster"
     fi
     rm -f "$KUBECONFIG" "$KUBECONFIG.tmp" "$state/$node.id" "$state/$registry.id" \
-        "$state/platform.yaml" "$state/push.log" "$state/last-run" "$state/last-run.tmp"
+        "$state/platform.yaml" "$state/push.log" "$state/last-run" "$state/last-run.tmp" \
+        "$state/image-signing.key"
 }

@@ -21,6 +21,7 @@ green = [
     {include-group = "api"},
     "click",
     "cronsim>=2.9,<3",
+    "cryptography>=45",
     "hyperopt==0.3.0",
     "prefect==3.8.8",
     "psycopg[binary]>=3.2",
@@ -97,4 +98,4 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src/mlops_zoomcamp", "ci/workload.py"]
+files = ["src/mlops_zoomcamp", "ci/workload.py", "ci/image_policy.py"]

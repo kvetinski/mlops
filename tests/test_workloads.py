@@ -85,6 +85,7 @@ def test_rendered_workload(spec):
         template = rollout["spec"]["template"]
     meta = template["metadata"]
     assert meta["labels"]["app"] == spec.name
+    assert meta["labels"]["taxi.local/role"] == spec.kind
     assert meta["labels"]["taxi.local/owner"] == spec.owner
     assert meta["labels"]["taxi.local/release"] == spec.release
     assert meta["annotations"]["taxi.local/runbook"] == spec.runbook
@@ -94,9 +95,29 @@ def test_rendered_workload(spec):
     )
     assert meta["annotations"]["taxi.local/model-sha256"] == spec.model.sha256
     assert template["spec"]["automountServiceAccountToken"] is False
+    assert template["spec"]["serviceAccountName"] == "taxi-runtime"
+    assert template["spec"]["securityContext"] == {
+        "runAsNonRoot": True,
+        "runAsUser": 10001,
+        "seccompProfile": {"type": "RuntimeDefault"},
+    }
     (container,) = template["spec"]["containers"]
+    assert container["securityContext"] == {
+        "allowPrivilegeEscalation": False,
+        "capabilities": {"drop": ["ALL"]},
+    }
     assert container["image"] == f"{spec.repository}@{spec.digest}"
-    env = {entry["name"]: entry["value"] for entry in container["env"]}
+    env = {
+        entry["name"]: entry["value"] for entry in container["env"] if "value" in entry
+    }
+    refs = [entry for entry in container["env"] if "valueFrom" in entry]
+    assert refs == [
+        {
+            "name": key,
+            "valueFrom": {"secretKeyRef": {**ref.model_dump(), "optional": False}},
+        }
+        for key, ref in sorted(spec.secretRefs.items())
+    ]
     assert json.loads(env["TAXI_EXPECTED_MODEL"]) == spec.model.model_dump()
     assert env["TAXI_RELEASE"] == spec.digest
     for name, value in spec.resources.model_dump().items():
@@ -133,6 +154,14 @@ def test_rendered_workload(spec):
         ("telemetry.logs", "text"),
         ("telemetry.traces", None),
         ("telemetry.metrics", "disabled"),
+        ("secretRefs", {"WORKLOAD_TEST": "literal"}),
+        ("secretRefs", {"TAXI_RELEASE": {"name": "storage", "key": "token"}}),
+        (
+            "secretRefs",
+            {"WORKLOAD_TEST": {"name": "storage", "key": "token", "value": "literal"}},
+        ),
+        ("secretRefs", {"WORKLOAD_TEST": {"name": "foreign/storage", "key": "token"}}),
+        ("secretRefs", {"WORKLOAD_TEST": {"name": "storage", "key": ""}}),
         ("extra", "silently ignored?"),
     ],
 )
@@ -191,7 +220,9 @@ def reject(path, field, value):
     with pytest.raises(ValidationError) as error:
         workload.V1.validate_python(data)
     assert any(
-        item["type"] == "union_tag_invalid" or item["loc"][-1] in {key, *parents}
+        item["type"] == "union_tag_invalid"
+        or key in item["loc"]
+        or item["loc"][-1] in parents
         for item in error.value.errors()
     )
 
@@ -219,6 +250,20 @@ def test_cli_rejects_duplicate_fields_before_rendering(tmp_path):
     )
     assert result.returncode != 0 and not result.stdout
     assert "Duplicate field 'owner'" in result.stderr
+
+
+def test_invalid_secret_value_is_not_printed_by_the_cli(tmp_path):
+    path = tmp_path / "batch.json"
+    data = json.loads(BATCH.read_text())
+    data["secretRefs"] = {"WORKLOAD_TEST": "accidental-literal"}
+    path.write_text(json.dumps(data))
+    result = subprocess.run(
+        [sys.executable, "-m", "ci.workload", "render", path],
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode != 0 and not result.stdout
+    assert "secretRefs" in result.stderr and "accidental-literal" not in result.stderr
 
 
 def test_fixture_binding_preserves_reviewed_policy(tmp_path):

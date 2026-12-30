@@ -18,6 +18,9 @@
     "limits": {"cpuMillis": 1500, "memoryMiB": 2048}
   },
   "telemetry": {"logs": "json", "metrics": "completion-event", "traces": "trace_id"},
+  "secretRefs": {
+    "WORKLOAD_STORAGE_TOKEN": {"name": "batch-storage", "key": "token"}
+  },
   "args": ["score"],
   "schedule": {
     "cron": "0 6 1 * *",

@@ -9,6 +9,8 @@
 | Understand which components run together and what can fail independently | [Architecture overview](architecture/overview.md) |
 | Trace a prediction from an input file to a model version or batch output | [Data flow and lineage](architecture/data-flow.md) |
 | Check a field, a cutoff, a missing value or an HTTP response | [Data contracts](governance/data-contracts.md) |
+| Review Green Taxi coverage, intended use and performance gaps | [Data card](governance/green-data-card.md) · [Model card](governance/green-model-card.md) |
+| Verify workload access or investigate an image denial | [Security checks and audit records](operations/runbooks/workload-security.md) · [Threat model](governance/threat-model.md) |
 | Retry a prediction or verify a completed partition | [Replay API](../module04/README.md#api-contract) · [Batch verification](../module06/README.md#verify-a-batch-output) |
 | Decide which fields are safe to use at pickup | [ADR 001 · Prediction time](decisions/001-prediction-time-contract.md) |
 | Change a dependency without breaking a saved model | [ADR 002 · Runtime isolation](decisions/002-environment-isolation.md) |

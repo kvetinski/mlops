@@ -12,7 +12,7 @@ SOURCES := ci conftest.py infrastructure/platform infrastructure/delivery src te
         live-api live-pipeline live-monitoring live-batch notebook-green notebook-batch ci-api ci-batch \
         observability-up observability-down live-observability replay-monitoring live-replay test-replay-db \
         incident-drill test-alerts test-canary platform-tools platform-up platform-verify platform-down \
-        green-up green-drill green-scale check-workloads test-workloads
+        green-up green-drill green-scale security-check check-workloads test-workloads
 
 setup: $(addprefix setup-,$(GROUPS))
 
@@ -35,7 +35,7 @@ check-workloads: setup-green
 
 test-workloads: setup-green
 	$(GREEN)/python -m ci.workload check --helm -- "$$WORKLOAD_PATH"
-	$(GREEN)/python -m pytest -q tests/test_workloads.py tests/test_green_rollout.py
+	$(GREEN)/python -m pytest -q tests/test_workloads.py tests/test_green_rollout.py tests/test_image_policy.py
 
 deps: setup
 	$(UV) pip check --python $(GREEN)/python
@@ -124,5 +124,9 @@ green-up: setup-green platform-up
 	bash infrastructure/platform/platform.sh controllers
 	bash infrastructure/platform/platform.sh green
 
+security-check: setup-green platform-tools
+	bash infrastructure/platform/platform.sh security
+
+green-drill: setup-green
 green-drill green-scale: platform-tools
 	bash infrastructure/platform/platform.sh $(@:green-%=%)

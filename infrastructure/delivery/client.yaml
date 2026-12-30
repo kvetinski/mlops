@@ -3,7 +3,13 @@ kind: Pod
 metadata:
   name: green-check
   namespace: taxi-green
+  labels: {taxi.local/role: probe}
 spec:
+  serviceAccountName: taxi-runtime
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
   restartPolicy: Never
   activeDeadlineSeconds: 900
   automountServiceAccountToken: false
@@ -11,6 +17,9 @@ spec:
   containers:
     - name: client
       image: localhost:5001/taxi/green
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
       command: [sleep, "900"]
       resources:
         requests: {cpu: 25m, memory: 32Mi}

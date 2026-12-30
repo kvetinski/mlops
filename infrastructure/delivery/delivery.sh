@@ -90,5 +90,6 @@ delivery() {
         green) start_green ;;
         drill) with_client drill ;;
         scale) with_client scale_check ;;
+        security) source "$delivery_dir/security.sh"; with_client security_check ;;
     esac
 }

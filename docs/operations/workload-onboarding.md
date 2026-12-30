@@ -41,6 +41,7 @@ WORKLOAD_PATH=build/workloads/monthly-demo.json make test-workloads
 | `kind`, `name`, `owner`, `runbook` | Choose `online` or `batch`. Provide a team slug and an existing Markdown file under `docs/operations/runbooks/`. Describe diagnosis and recovery there. |
 | `repository`, `digest`, `release` | Use a registry host and repository path without a tag, a `sha256:` manifest digest with 64 lowercase hex characters, and a release label. Pods receive the digest as `TAXI_RELEASE`. |
 | `model` | Supply a name, positive numeric version as a string, versioned contract such as `duration-v1`, and a 64-character lowercase SHA-256 fingerprint. The model version belongs to that workload. The image must compare the expected identity in `TAXI_EXPECTED_MODEL` with the package it actually loads. |
+| Optional `secretRefs` | Map up to 16 `WORKLOAD_` environment names to a local Secret `name` and `key`. Use uppercase letters, digits and underscores after the prefix, starting with a letter. The chart uses required `secretKeyRef` entries. Keep values out of arguments, logs and Git. |
 | `resources` | Declare positive integer `cpuMillis` and `memoryMiB` under both `requests` and `limits`. Each request must fit its limit. Check memory with the loaded model and reserve capacity for surge pods. |
 | `telemetry` | Emit JSON events with a trace ID. Online services expose Prometheus metrics. Batch jobs emit a completion event with status and release, including on failure. The chart records these expectations in pod annotations. |
 | Online `rollout` | Use canary delivery, at least two replicas, a maximum at least as large as the minimum, and a CPU target of 1–100%. The first weight must provide at least one replica at minimum scale and stay at or below 50%. Require at least 100 predictions and 99% good responses. |
@@ -64,6 +65,8 @@ jq '.digest = "latest"' workloads/green.json > build/workloads/invalid.json
 ```
 
 ## CI and deployment
+
+Build the image to run as UID 10001 with all capabilities dropped. The platform disables API token mounting. Review the [namespace budget and network rules](runbooks/workload-security.md) before choosing replica counts or storage endpoints. The batch example needs the `token` key of a namespace-local Secret named `batch-storage`. Provision each required Secret separately or remove the example reference. Restart consumers after rotating environment values. The platform grants no storage access by default.
 
 The repository [checks](../../.github/workflows/checks.yml) call a [read-only workflow](../../.github/workflows/workloads.yml). It discovers all JSON files under `workloads/`, including templates. Run the same suite on a directory or one release from another workflow in this repository.
 

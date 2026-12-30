@@ -14,13 +14,14 @@ Meet the [platform prerequisites](local-platform.md#start-and-verify) and instal
 make test-canary
 make green-up
 make platform-verify
+make security-check
 ```
 
 The first command tests the rendered Prometheus query without a cluster. `green-up` includes `platform-up`. It verifies the [controller manifests](../../../infrastructure/delivery/controllers.lock), mirrors [pinned images](../../../infrastructure/delivery/images.lock), and installs [Argo CD Core](https://argo-cd.readthedocs.io/en/stable/operator-manual/core/), Argo Rollouts and Metrics Server. Use kubectl to inspect the controllers. There is no public Git endpoint or dashboard for Argo CD.
 
 The [shared API build](../../../ci/build_api.sh) trains on synthetic trips in a temporary SQLite MLflow registry. The API image contains a validated bundle. This process leaves your module artifacts, shared registry and model aliases alone. `build/delivery/fixture.json` records the expected prediction, training run, source revision and local image digest. Startup reuses that fixture while its digest exists in the lab registry. Recreate the disposable lab to rebuild it after API or training changes.
 
-The [Green specification](../../../workloads/green.json) sets the reviewed deployment policy. For each release the publisher binds the local image digest, release label and packaged model fingerprint, then checks the [workload contract](../workload-onboarding.md). Green verifies the expected model name, version, contract and fingerprint before becoming ready. A mismatch stops startup. After upgrading from a lab that predates model fingerprints, recreate the disposable lab to obtain a new fixture.
+The [Green specification](../../../workloads/green.json) sets the reviewed deployment policy. For each release the publisher binds the local image digest, release label and packaged model fingerprint, then checks the [workload contract](../workload-onboarding.md), image signature and Pod admission. Green verifies the expected model name, version, contract and fingerprint before becoming ready. A mismatch stops startup. Recreate labs that predate signing after preserving needed data. See the [security runbook](workload-security.md) for access checks and the local release audit.
 
 Only the chart and release values enter the in-cluster [Git repository](../../../infrastructure/delivery/git.yaml). Argo CD fetches its main branch over read-only, unauthenticated Git. The publisher uses pod exec to write a commit. This design keeps the drill independent of external accounts. Git history disappears when the releases pod is replaced. It cannot serve as a durable audit log.
 
@@ -39,6 +40,7 @@ Expect the initial deployment to establish two ready pods. The drill exercises b
 | Failure | A [separate test image](../../../infrastructure/delivery/drill/broken.py) serves 503s on validated prediction requests. The drill verifies HTTP responses, Prometheus error counters and a failed AnalysisRun. |
 | Automatic recovery | The Rollout aborts. The failed ReplicaSet reaches zero and its pods drain. Every ready `green` endpoint must use the promoted revision and image. All 100 predictions must match the original model fingerprint, training run and duration while Git still requests the bad revision. |
 | Reconciliation | The drill commits the promoted values again. Argo CD must report the expected commit as synced and the app as healthy. Another 100 predictions verify the restored state. |
+| Revocation | The operator script removes the faulty image from the namespace approval list and verifies a new Pod using that digest would be denied. |
 
 The drill prints a directory under `build/delivery/run.*/`. Match Git commits to image digests in `releases.jsonl`. Compare `*-analysis.json` with `*-counters.json`, inspect `aborted.json`, `rejected.json` and `restored-routes.json`, then compare `restored.json` and `reconciled.json`. Keep the evidence with the matching fixture. HTTP checks sample distinct phases and do not establish uninterrupted availability.
 

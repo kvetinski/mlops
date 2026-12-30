@@ -11,6 +11,7 @@ start_green() {
             "http://127.0.0.1:5001/v2/taxi/green/manifests/$digest" >/dev/null; then
         bash "$delivery_dir/build.sh" "$lab"
         digest=$(jq -r .digest "$lab/fixture.json")
+        sign_build "$digest" baseline
     fi
     # An interrupted drill may have a rejected candidate in Git. Republish the stable template.
     stable=$(green get rollout green --ignore-not-found -o jsonpath='{.status.stableRS}')
@@ -107,6 +108,7 @@ broken_image() {
     docker push "$repo:rejected" > "$report/push.log"
     rejected=$(awk '/digest: sha256:/ {print $3}' "$report/push.log")
     [[ "$rejected" =~ ^sha256:[0-9a-f]{64}$ && "$rejected" != "$digest" ]] || fail "Invalid fault image"
+    sign_build "$rejected" fault-drill
 }
 
 with_client() (
@@ -183,5 +185,6 @@ drill() {
     publish_release "$digest" "good-$id"
     healthy
     check_routes "$stable" reconciled
+    revoke_drill_image "bad-$id"
     echo "Promoted $stable, rejected $candidate_hash and verified recovery before and after Git reconciliation"
 }

@@ -28,8 +28,7 @@ spec:
     metadata:
       {{- include "taxi.metadata" .Values | nindent 6 }}
     spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
+      {{- include "taxi.pod" .Values | nindent 6 }}
       terminationGracePeriodSeconds: 15
       containers:
         - {{- include "taxi.container" .Values | nindent 10 }}

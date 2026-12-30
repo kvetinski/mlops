@@ -28,7 +28,7 @@ REPOSITORY = rf"^(?:localhost|{HOST}(?:\.{HOST})+)(?::[1-9][0-9]{{0,4}})?(?:/[a-
 
 
 class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
 class Model(Contract):
@@ -70,6 +70,14 @@ class BatchTelemetry(Telemetry):
     metrics: Literal["completion-event"]
 
 
+class SecretRef(Contract):
+    name: Slug
+    key: str = Field(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$", max_length=253)
+
+
+SecretEnv = Annotated[str, Field(pattern=r"^WORKLOAD_[A-Z][A-Z0-9_]*$", max_length=64)]
+
+
 class Release(Contract):
     apiVersion: Literal["taxi.local/v1"]
     name: Slug
@@ -80,6 +88,7 @@ class Release(Contract):
     release: str = Field(pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
     model: Model
     resources: Resources
+    secretRefs: dict[SecretEnv, SecretRef] = Field(default_factory=dict, max_length=16)
 
     @field_validator("runbook")
     @classmethod
@@ -163,7 +172,7 @@ class Batch(Release):
 
 
 Workload = Annotated[Online | Batch, Field(discriminator="kind")]
-V1 = TypeAdapter(Workload)
+V1 = TypeAdapter(Workload, config=ConfigDict(hide_input_in_errors=True))
 
 
 def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:

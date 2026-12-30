@@ -17,8 +17,7 @@ spec:
           {{- include "taxi.metadata" .Values | nindent 10 }}
         spec:
           restartPolicy: Never
-          automountServiceAccountToken: false
-          enableServiceLinks: false
+          {{- include "taxi.pod" .Values | nindent 10 }}
           containers:
             - {{- include "taxi.container" .Values | nindent 14 }}
               args: {{ .Values.args | toJson }}

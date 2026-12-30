@@ -2149,6 +2149,7 @@ dev = [
 green = [
     { name = "click" },
     { name = "cronsim" },
+    { name = "cryptography", version = "50.0.2", source = { registry = "https://pypi.org/simple" } },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "hyperopt" },
@@ -2236,6 +2237,7 @@ dev = [
 green = [
     { name = "click" },
     { name = "cronsim", specifier = ">=2.9,<3" },
+    { name = "cryptography", specifier = ">=45" },
     { name = "fastapi", specifier = "==0.154.0" },
     { name = "httpx" },
     { name = "hyperopt", specifier = "==0.3.0" },

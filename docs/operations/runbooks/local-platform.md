@@ -62,7 +62,7 @@ with TemporaryDirectory() as directory:
 PY
 ```
 
-The generated service passwords are stored in namespace-local Secrets. The check and MLflow share the local database and object-store credentials. The registry uses plain HTTP and Grafana allows anonymous viewing. Namespace separation organizes resources. There is no network enforcement between tenants. Use only disposable data on a trusted development host.
+The generated service passwords are stored in namespace-local Secrets. The check and MLflow share the local database and object-store credentials. The registry uses plain HTTP and Grafana allows anonymous viewing. Workload namespaces have [restricted Pod admission, quotas, RBAC and network policies](../../governance/threat-model.md). Shared services and the host remain trusted. Use only disposable data. Run the [live security checks](workload-security.md) after deploying Green.
 
 ## Size and operating limits
 
@@ -117,4 +117,4 @@ build/platform/bin/kubectl --kubeconfig build/platform/kubeconfig -n taxi-platfo
 make platform-down
 ```
 
-The command checks ownership, removes the dedicated node, registry container and lab network, and clears the generated kubeconfig and active run pointer. Repeating it after teardown is safe. Cached client binaries, the last verification log, Docker images and build layers remain for reuse.
+The command checks ownership, removes the dedicated node, registry container and lab network, and clears the generated kubeconfig, private image signing key and active run pointer. Repeating it after teardown is safe. Cached client binaries, the last verification log, public audit evidence, Docker images and build layers remain.

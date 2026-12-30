@@ -59,13 +59,15 @@ flowchart LR
 
 MLflow proxies artifact transfers so a client using the tracking URI can upload and retrieve artifacts without MinIO credentials. The verification Job also checks database rows and object bytes independently. The two stateful services have separate persistent volumes and use single replicas with replacement updates. Deleting the node destroys both volumes. Dashboard configuration comes from Git and metrics history is temporary.
 
-The workload namespaces separate the optional [Green rollout](../operations/runbooks/green-rollout.md) in `taxi-green` from the reserved `taxi-yellow` namespace. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. Network access between namespaces remains open. This cluster assumes one trusted developer and disposable data.
+The optional [Green rollout](../operations/runbooks/green-rollout.md) runs in `taxi-green`. The reserved `taxi-yellow` namespace gets the same [workload controls](../../infrastructure/platform/policy/workload.yaml). Each has a read-only observer, a runtime account without a mounted token, a quota and default-deny networking with exceptions for DNS, probes and monitoring. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. The [threat model](../governance/threat-model.md) explains the trust placed in the developer, node and controllers.
 
 ### Workload contract
 
 The [release contract](../../ci/workload.py) describes the operational requirements shared by online and batch workloads. The [chart](../../infrastructure/delivery/chart) projects those settings into the pod template. A service gets a Rollout, analysis, autoscaler and Services. A scheduled job gets a CronJob. Each workload owns its feature definitions, model fingerprint and prediction semantics. The [onboarding guide](../operations/workload-onboarding.md) describes the checks and the boundary between rendering and deployment.
 
 ### Green release control
+
+The host signs a statement about each local build. Publication requires a valid signature for the exact workload, namespace, image and model. A [Kubernetes admission policy](../../infrastructure/platform/policy/images.yaml) checks each workload Pod against approved namespace and digest pairs. The [security runbook](../operations/runbooks/workload-security.md) covers negative tests and the audit trail.
 
 The [publisher](../../infrastructure/delivery/publish.sh) commits the Helm chart and release values to a temporary Git service in the cluster. Argo CD renders that chart and reconciles the declared resources. The autoscaler owns the replica count. Argo Rollouts owns the stable and canary selectors and decides whether to promote the candidate. The [Application](../../infrastructure/delivery/application.yaml) excludes just those fields from reconciliation.
 
