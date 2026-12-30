@@ -16,19 +16,8 @@ cleanup() {
 trap cleanup EXIT
 
 python=.venvs/green/bin/python
-unset MLFLOW_RUN_ID MLFLOW_EXPERIMENT_ID MLFLOW_EXPERIMENT_NAME
-export MLFLOW_DISABLE_TELEMETRY=true MLFLOW_DISABLE_AGENT_HINT=1
-export TAXI_MODEL_NAME=green-ci-fixture
-"$python" -m ci.green_fixture "$work"
-ctx="$work/context"
-cp pyproject.toml uv.lock "$ctx/"
-mkdir -p "$ctx/src/mlops_zoomcamp"
-cp src/mlops_zoomcamp/*.py "$ctx/src/mlops_zoomcamp/"
-cp module04/api.py "$ctx/module04/"
-release=$(git rev-parse HEAD)
-if [[ -n $(git status --porcelain) ]]; then release="$release-dirty"; fi
-docker build --network="${DOCKER_BUILD_NETWORK:-default}" --build-arg "TAXI_RELEASE=$release" \
-  -f module04/Dockerfile -t "$name" "$ctx"
+bash ci/build_api.sh "$work" "$name"
+release=$(cat "$work/revision")
 
 # Use loopback on Linux so hosts with a VPN can run the same suite.
 port=${API_TEST_PORT:-18001}

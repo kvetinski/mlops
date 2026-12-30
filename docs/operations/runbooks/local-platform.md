@@ -21,7 +21,8 @@ The host builds [MLflow](../../../infrastructure/platform/Dockerfile) from the `
 | --- | --- |
 | `taxi-platform` | PostgreSQL 16 for MLflow metadata, MinIO for S3 objects and MLflow 3.17.2 for tracking and artifact transfers |
 | `taxi-observability` | Prometheus, Blackbox exporter and Grafana with the Taxi platform health dashboard |
-| `taxi-green` and `taxi-yellow` | Empty namespaces reserved for separate workloads |
+| `taxi-green` | Read-only pod discovery for Prometheus and the optional [Green rollout](green-rollout.md) |
+| `taxi-yellow` | Reserved for the batch workload |
 
 The [verification Job](../../../infrastructure/platform/verify.yaml) pulls the MLflow image through the registry. The [check](../../../infrastructure/platform/verify.py) loads the provisioned dashboard, executes its queries, checks four healthy probes and verifies the last saved marker if one exists. It creates a run in `taxi-platform-check`, writes `marker.txt` through MLflow, reads the PostgreSQL row and compares the bytes independently through MinIO and MLflow. Each successful invocation leaves one additional small run. The Job is removed after logging. Look for `Verified run` in `build/platform/verify.log`.
 

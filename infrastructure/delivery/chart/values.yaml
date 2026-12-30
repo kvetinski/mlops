@@ -1,0 +1,6 @@
+# The local delivery command supplies the registry digest and unique rollout ID.
+digest: ""
+release: ""
+minReplicas: 2
+maxReplicas: 4
+targetCPU: 65

@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: taxi, namespace: argocd}
+spec:
+  sourceRepos: ["git://releases.argocd.svc:9418/green.git"]
+  destinations:
+    - {namespace: taxi-green, server: "https://kubernetes.default.svc"}
+  namespaceResourceWhitelist:
+    - {group: argoproj.io, kind: Rollout}
+    - {group: argoproj.io, kind: AnalysisTemplate}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: "", kind: Service}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: green, namespace: argocd}
+spec:
+  project: taxi
+  source:
+    repoURL: git://releases.argocd.svc:9418/green.git
+    targetRevision: main
+    path: chart
+    helm:
+      valueFiles: [release.json]
+  destination: {namespace: taxi-green, server: "https://kubernetes.default.svc"}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [RespectIgnoreDifferences=true]
+  ignoreDifferences:
+    - group: argoproj.io
+      kind: Rollout
+      name: green
+      jsonPointers: [/spec/replicas]
+    - group: ""
+      kind: Service
+      name: green-stable
+      jsonPointers: [/spec/selector/rollouts-pod-template-hash]
+    - group: ""
+      kind: Service
+      name: green-canary
+      jsonPointers: [/spec/selector/rollouts-pod-template-hash]

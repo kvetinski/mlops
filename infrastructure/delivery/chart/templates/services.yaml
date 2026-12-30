@@ -1,0 +1,13 @@
+{{- range $service := list "green" "green-stable" "green-canary" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $service }}
+spec:
+  selector: {app: green}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}

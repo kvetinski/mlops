@@ -22,7 +22,8 @@ spec:
     metadata:
       labels: {app: prometheus}
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: green-discovery
+      automountServiceAccountToken: true
       enableServiceLinks: false
       securityContext: {fsGroup: 65534}
       volumes:

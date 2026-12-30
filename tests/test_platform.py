@@ -49,7 +49,9 @@ def test_platform_services_and_images():
         assert service["spec"]["selector"] == template["metadata"]["labels"]
         assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
         pod = template["spec"]
-        assert pod["automountServiceAccountToken"] is False
+        assert pod["automountServiceAccountToken"] is (name == "prometheus")
+        if name == "prometheus":
+            assert pod["serviceAccountName"] == "green-discovery"
         (container,) = pod["containers"]
         assert container["image"] == "localhost:5001/taxi/" + name
         assert container["readinessProbe"]
@@ -90,6 +92,35 @@ def test_platform_persistence_and_probes():
         'probe_success{job="platform"}',
         'probe_duration_seconds{job="platform"}',
     }
+
+
+def test_canary_scrape_is_limited_to_ready_green_api_pods():
+    (role,) = resources("Role").values()
+    assert role["metadata"]["namespace"] == "taxi-green"
+    assert role["rules"] == [
+        {"apiGroups": [""], "resources": ["pods"], "verbs": ["get", "list", "watch"]}
+    ]
+    (binding,) = resources("RoleBinding").values()
+    assert binding["metadata"]["namespace"] == "taxi-green"
+    assert binding["roleRef"]["name"] == role["metadata"]["name"]
+    assert binding["subjects"] == [
+        {
+            "kind": "ServiceAccount",
+            "namespace": "taxi-observability",
+            "name": "green-discovery",
+        }
+    ]
+    scrape = yaml.safe_load((BASE / "prometheus.yml").read_text())["scrape_configs"]
+    api = next(job for job in scrape if job["job_name"] == "green")
+    (source,) = api["kubernetes_sd_configs"]
+    assert source["namespaces"]["names"] == ["taxi-green"]
+    assert source["selectors"] == [{"role": "pod", "label": "app=green"}]
+    ready, revision = api["relabel_configs"]
+    assert ready["action"] == "keep" and ready["regex"] == "true;http"
+    assert revision["target_label"] == "revision"
+    assert revision["source_labels"] == [
+        "__meta_kubernetes_pod_label_rollouts_pod_template_hash"
+    ]
 
 
 @pytest.mark.parametrize("saved", ["", "unrelated-container"])

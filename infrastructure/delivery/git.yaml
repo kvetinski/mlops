@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: releases
+  namespace: argocd
+spec:
+  selector: {app: releases}
+  ports: [{port: 9418}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: releases
+  namespace: argocd
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: releases}
+  template:
+    metadata:
+      labels: {app: releases}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 999}
+      volumes:
+        - name: releases
+          emptyDir: {}
+      containers:
+        - name: releases
+          image: quay.io/argoproj/argocd
+          command: [sh, -ec]
+          args:
+            - |
+              git init -b main --bare /repo/green.git
+              exec git daemon --base-path=/repo --export-all --reuseaddr /repo/green.git
+          ports: [{containerPort: 9418}]
+          readinessProbe:
+            tcpSocket: {port: 9418}
+            periodSeconds: 3
+          volumeMounts:
+            - {name: releases, mountPath: /repo}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}

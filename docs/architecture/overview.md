@@ -59,7 +59,13 @@ flowchart LR
 
 MLflow proxies artifact transfers so a client using the tracking URI can upload and retrieve artifacts without MinIO credentials. The verification Job also checks database rows and object bytes independently. The two stateful services have separate persistent volumes and use single replicas with replacement updates. Deleting the node destroys both volumes. Dashboard configuration comes from Git and metrics history is temporary.
 
-The empty `taxi-green` and `taxi-yellow` namespaces separate future workload resources from the shared namespaces. Network access between namespaces remains open. This cluster assumes one trusted developer and disposable data.
+The workload namespaces separate the optional [Green rollout](../operations/runbooks/green-rollout.md) in `taxi-green` from the reserved `taxi-yellow` namespace. Prometheus uses a [namespaced role](../../infrastructure/platform/manifests/discovery.yaml) to discover Green pods. Network access between namespaces remains open. This cluster assumes one trusted developer and disposable data.
+
+### Green release control
+
+The [publisher](../../infrastructure/delivery/publish.sh) commits the Helm chart and release values to a temporary Git service in the cluster. Argo CD renders that chart and reconciles the declared resources. The autoscaler owns the replica count. Argo Rollouts owns the stable and canary selectors and decides whether to promote the candidate. The [Application](../../infrastructure/delivery/application.yaml) excludes just those fields from reconciliation.
+
+Prometheus tags measurements with the pod template hash. The [analysis](../../infrastructure/delivery/chart/templates/analysis.yaml) evaluates prediction errors and latency for the new revision alone. After a failed analysis, Rollouts can restore traffic while Git still requests the failed image. The drill verifies live recovery first, then commits the stable values back to the local release repository. The model registry and its aliases remain unchanged.
 
 ## Independent workflows
 

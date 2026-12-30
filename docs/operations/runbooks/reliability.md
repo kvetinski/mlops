@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) / Operations · [Runtime signals](runtime.md) · [Rollback drill results](../incidents/unseen-route-regression.md)
 
-Use these local targets to decide when to pause a Green Taxi release. They assume a single API worker and the default monthly Prefect schedule. A release operator reviews the evidence and performs recovery. The monitoring stack has no notification receiver or automatic rollback controller.
+Use these local targets to decide when to pause a Green Taxi release. They assume a single API worker and the default monthly Prefect schedule. A release operator reviews the evidence and performs recovery. The Compose monitoring stack has no notification receiver or automatic rollback controller. The separate [Kubernetes rollout lab](green-rollout.md) tests automatic aborts on synthetic traffic.
 
 ## Objectives and error budgets
 

@@ -7,6 +7,7 @@ resources:
   - mlflow.yaml
   - blackbox.yaml
   - prometheus.yaml
+  - discovery.yaml
   - grafana.yaml
 configMapGenerator:
   - name: scraping

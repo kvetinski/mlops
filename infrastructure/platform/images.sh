@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mirror images from the host so the node only needs the local registry.
 publish_image() {
-    local name=$1 source=$2 tag digest ref
+    local name=$1 source=$2 upstream=${3:-} tag digest ref
     tag=localhost:5001/taxi/$name
     ref=$tag:lab
     if [[ "$name" == mlflow ]]; then
@@ -17,6 +17,10 @@ publish_image() {
     digest=$(awk '/digest: sha256:/ {print $3}' "$state/push.log")
     [[ "$digest" =~ ^sha256:[[:xdigit:]]{64}$ ]] || fail "Missing registry digest for $name"
     echo "$name -> $digest"
+    if [[ -n "$upstream" ]]; then
+        printf '  - name: %s\n    newName: %s\n    digest: %s\n' "$upstream" "$tag" "$digest" >> "$overlay/kustomization.yaml"
+        return
+    fi
     printf '  - name: %s\n    digest: %s\n' "$tag" "$digest" >> "$overlay/kustomization.yaml"
 }
 
