@@ -48,3 +48,9 @@ Both workloads use the [shared Python package](src/mlops_zoomcamp) and one [depl
 The six modules build on [DataTalks.Club MLOps Zoomcamp](https://github.com/DataTalksClub/mlops-zoomcamp) and [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). The [Yellow Taxi baseline notebook](module01/README.md) fits a separate model.
 
 Related project · [FraudWatch](https://github.com/kvetinski/fraudwatch) explores [historical replay](https://github.com/kvetinski/fraudwatch#historical-replay-and-evaluation) and [recovery after message redelivery](https://github.com/kvetinski/fraudwatch/blob/master/tests/test_scoring_recovery.py) for streaming fraud detection.
+
+## License
+
+The [MIT License](LICENSE) covers the original code and documentation in this repository.
+
+Third-party code, MLOps Zoomcamp course materials, NYC TLC trip records, and the [pretrained Yellow Taxi model](module06/scripts/fetch_model.sh) remain subject to their respective terms.
